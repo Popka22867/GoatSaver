@@ -2,29 +2,22 @@
    КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (ТОЛЬКО TIKTOK)
    ========================================================= */
 const GS_CFG = {
-  CLOUD_ORIGIN: "https://goatsaver.onrender.com",
-  API_BASE:
-    window.location.origin.startsWith("http") &&
-    !window.location.origin.includes(":5500") &&
-    !window.location.origin.includes("127.0.0.1") &&
-    !window.location.origin.includes("localhost")
-      ? "/api"
-      : "https://goatsaver.onrender.com/api",
+  API_BASE: "https://goatsaver.onrender.com/api",
   POLL_MS: 750,
   REQUEST_TIMEOUT_MS: 20000,
   MAX_POLL_ERRORS: 8,
-  SPLASH_MIN_MS: 2000,
+  SPLASH_TOTAL_MS: 2100,
   SPLASH_STEPS: [
     { pct: 25, status: "Подключение...", step: "Установка соединения" },
-    { pct: 60, status: "Загрузка...", step: "Запуск интерфейса и эффектов" },
-    { pct: 90, status: "Почти готово...", step: "Проверка канала TikTok" },
+    { pct: 58, status: "Загрузка...", step: "Запуск интерфейса и эффектов" },
+    { pct: 88, status: "Почти готово...", step: "Подготовка канала TikTok" },
     { pct: 100, status: "Готово", step: "GoatSaver запущен" }
   ],
   DOWNLOAD_STEPS: [
-    { until: 25, status: "Связь...", detail: "Подключение к узлу загрузки" },
-    { until: 60, status: "Поток...", detail: "Получение медиапотока TikTok" },
-    { until: 90, status: "Сборка...", detail: "Формирование итогового файла" },
-    { until: 100, status: "Отправка...", detail: "Передача файла в браузер" }
+    { until: 25, status: "Связь...", detail: "Подключение к потоку TikTok" },
+    { until: 60, status: "Поток...", detail: "Получение медиафайла" },
+    { until: 90, status: "Сборка...", detail: "Подготовка файла к сохранению" },
+    { until: 100, status: "Готово...", detail: "Отправка файла в браузер" }
   ],
   SETTINGS_KEY: "goatsaver_settings_v1",
   HISTORY_KEY: "goatsaver_history_v1",
@@ -104,6 +97,7 @@ const els = {
   toastBox: document.getElementById("toastBox"),
   appLogo: document.getElementById("appLogo"),
   screenTitle: document.getElementById("screenTitle"),
+  screenSubtitle: document.getElementById("screenSubtitle"),
   sourcePill: document.getElementById("sourcePill"),
   sourceText: document.getElementById("sourceText"),
   themeBtn: document.getElementById("themeBtn"),
@@ -392,14 +386,14 @@ function resolveStageMeta(pct, stateName, customStatus, customDetail) {
   if (stateName === "done") {
     return {
       status: customStatus || "Загрузка успешна",
-      detail: customDetail || "Файл отправлен",
+      detail: customDetail || "Файл готов к сохранению",
       stageIdx: 3
     };
   }
   if (stateName === "error") {
     return {
       status: customStatus || "Ошибка загрузки",
-      detail: customDetail || "Проверь ссылку и попробуй снова",
+      detail: customDetail || "Проверь ссылку TikTok и попробуй снова",
       stageIdx: 0
     };
   }
@@ -463,7 +457,12 @@ function setProgressUI(pct, statusLabel, stateName = "running", detailLabel = ""
     return;
   }
 
-  applyVisualProgress(Math.max(state.visualPct, Math.min(safeTarget, 8)), "running", statusLabel, detailLabel);
+  applyVisualProgress(
+    Math.max(state.visualPct, Math.min(safeTarget, 8)),
+    "running",
+    statusLabel,
+    detailLabel
+  );
 
   if (state.smoothTimer) return;
   state.smoothTimer = setInterval(() => {
@@ -711,13 +710,13 @@ async function startDownload() {
 
   const plat = detectPlatform(rawUrl);
   if (!plat) {
-    showToast("Только ссылки TikTok", "err");
+    showToast("Поддерживаются только ссылки TikTok", "err");
     return;
   }
 
   state.visualPct = 0;
   setRunning(true);
-  setProgressUI(20, "Связь...", "running", "Подключение к узлу загрузки");
+  setProgressUI(20, "Связь...", "running", "Подключение к потоку TikTok");
   haptic(15);
 
   const endpoint = state.format === "mp3" ? "/prepare/mp3" : "/prepare/mp4";
@@ -735,7 +734,7 @@ async function startDownload() {
       throw new Error(payload.error || "Ошибка загрузки");
     }
 
-    setProgressUI(45, "Поток...", "running", "Получение медиапотока TikTok");
+    setProgressUI(45, "Поток...", "running", "Получение медиафайла");
     pollJob(payload.jobId, {
       url: rawUrl,
       platformLabel: "TikTok",
@@ -772,6 +771,9 @@ function switchTab(tabName) {
     if (next === "history") els.screenTitle.textContent = "История";
     if (next === "settings") els.screenTitle.textContent = "Настройки";
   }
+  if (els.screenSubtitle) {
+    els.screenSubtitle.textContent = "";
+  }
 }
 
 function applySettings() {
@@ -801,7 +803,7 @@ function applySettings() {
   document.querySelectorAll("#loaderOpts .ld-opt").forEach((opt) => {
     opt.classList.toggle("active", opt.dataset.loader === s.loader);
   });
-  document.querySelectorAll('.set-row .switch[data-key]').forEach((sw) => {
+  document.querySelectorAll('.set-row .switch[data-key], .switch[data-key]').forEach((sw) => {
     const key = sw.dataset.key;
     const on = Boolean(s[key]);
     sw.setAttribute("aria-checked", on ? "true" : "false");
@@ -815,7 +817,7 @@ function applySettings() {
 
 function runSplashSequence() {
   const steps = GS_CFG.SPLASH_STEPS;
-  const stepInterval = Math.max(300, Math.floor(GS_CFG.SPLASH_MIN_MS / steps.length));
+  const stepDelay = Math.max(300, Math.floor(GS_CFG.SPLASH_TOTAL_MS / steps.length));
   let idx = 0;
 
   function applySplashStep(item) {
@@ -840,7 +842,7 @@ function runSplashSequence() {
         }, 320);
       }
     }
-  }, stepInterval);
+  }, stepDelay);
 }
 
 function bindEvents() {
@@ -977,7 +979,7 @@ function bindEvents() {
     });
   });
 
-  document.querySelectorAll('.set-row .switch[data-key]').forEach((sw) => {
+  document.querySelectorAll('.set-row .switch[data-key], .switch[data-key]').forEach((sw) => {
     sw.addEventListener("click", () => {
       const key = sw.dataset.key;
       state.settings[key] = !state.settings[key];
