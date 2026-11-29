@@ -1,0 +1,775 @@
+/* =========================================================
+   КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (ТОЛЬКО TIKTOK И YOUTUBE)
+   ========================================================= */
+const GS_CFG = {
+  API_BASE:
+    window.location.origin.startsWith("http") &&
+    !window.location.origin.includes(":5500")
+      ? "/api"
+      : "http://127.0.0.1:3000/api",
+  POLL_MS: 750,
+  SETTINGS_KEY: "goatsaver_settings_v1",
+  HISTORY_KEY: "goatsaver_history_v1",
+  MAX_HISTORY: 100
+};
+
+const DEFAULT_SETTINGS = {
+  mode: "dark",
+  accent: "violet",
+  loader: "orb",
+  bgLive: true,
+  particles: true,
+  confetti: true,
+  haptics: true,
+  glass: true,
+  anim: true
+};
+
+function loadSettings() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(GS_CFG.SETTINGS_KEY) || "{}");
+    return { ...DEFAULT_SETTINGS, ...raw };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function saveSettings() {
+  try {
+    localStorage.setItem(GS_CFG.SETTINGS_KEY, JSON.stringify(state.settings));
+  } catch {}
+}
+
+function loadHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(GS_CFG.HISTORY_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory() {
+  try {
+    localStorage.setItem(GS_CFG.HISTORY_KEY, JSON.stringify(state.history.slice(0, GS_CFG.MAX_HISTORY)));
+  } catch {}
+}
+
+const state = {
+  settings: loadSettings(),
+  history: loadHistory(),
+  activeTab: "download",
+  historyFilter: "all",
+  historyQuery: "",
+  format: "mp4",
+  quality: "best",
+  isRunning: false,
+  pollTimer: null
+};
+
+const els = {
+  splashScreen: document.getElementById("splashScreen"),
+  splashBar: document.getElementById("splashBar"),
+  splashPct: document.getElementById("splashPct"),
+  splashStatus: document.getElementById("splashStatus"),
+  toastBox: document.getElementById("toastBox"),
+  appLogo: document.getElementById("appLogo"),
+  screenTitle: document.getElementById("screenTitle"),
+  screenSubtitle: document.getElementById("screenSubtitle"),
+  sourcePill: document.getElementById("sourcePill"),
+  sourceText: document.getElementById("sourceText"),
+  themeBtn: document.getElementById("themeBtn"),
+  urlInput: document.getElementById("urlInput"),
+  clearLinkBtn: document.getElementById("clearLinkBtn"),
+  pasteBtn: document.getElementById("pasteBtn"),
+  linkHintWrap: document.getElementById("linkHintWrap"),
+  linkHint: document.getElementById("linkHint"),
+  hintUse: document.getElementById("hintUse"),
+  hintText: document.getElementById("hintText"),
+  leadUse: document.getElementById("leadUse"),
+  modeSwitch: document.getElementById("modeSwitch"),
+  formatSelect: document.getElementById("formatSelect"),
+  qualityBlock: document.getElementById("qualityBlock"),
+  qualityGrid: document.getElementById("qualityGrid"),
+  qualitySelect: document.getElementById("qualitySelect"),
+  qualityHint: document.getElementById("qualityHint"),
+  progressCard: document.getElementById("progressCard"),
+  statusText: document.getElementById("statusText"),
+  progressPercent: document.getElementById("progressPercent"),
+  orbText: document.getElementById("orbText"),
+  barBig: document.getElementById("barBig"),
+  progressBar: document.getElementById("progressBar"),
+  eq: document.getElementById("eq"),
+  stages: document.getElementById("stages"),
+  downloadBtn: document.getElementById("downloadBtn"),
+  downloadBtnLabel: document.getElementById("downloadBtnLabel"),
+  actionDock: document.getElementById("actionDock"),
+  bottomNav: document.getElementById("bottomNav"),
+  historyBadge: document.getElementById("historyBadge"),
+  statTotal: document.getElementById("statTotal"),
+  statMp4: document.getElementById("statMp4"),
+  statMp3: document.getElementById("statMp3"),
+  historySearch: document.getElementById("historySearch"),
+  filterRow: document.getElementById("filterRow"),
+  historyList: document.getElementById("historyList"),
+  clearHistoryBtn: document.getElementById("clearHistoryBtn"),
+  settingsClearHistory: document.getElementById("settingsClearHistory"),
+  resetSettingsBtn: document.getElementById("resetSettingsBtn"),
+  confettiCanvas: document.getElementById("confettiCanvas")
+};
+
+function haptic(pattern = 12) {
+  if (!state.settings.haptics || !navigator.vibrate) return;
+  try {
+    navigator.vibrate(pattern);
+  } catch {}
+}
+
+function showToast(text, type = "info") {
+  if (!els.toastBox) return;
+  const div = document.createElement("div");
+  div.className = `toast toast-${type}`;
+  div.textContent = text;
+  els.toastBox.appendChild(div);
+  requestAnimationFrame(() => div.classList.add("show"));
+  setTimeout(() => {
+    div.classList.remove("show");
+    setTimeout(() => div.remove(), 250);
+  }, 2500);
+}
+
+function detectPlatform(raw) {
+  try {
+    const u = new URL((raw || "").trim());
+    if (!["http:", "https:"].includes(u.protocol)) return null;
+    const h = u.hostname.toLowerCase();
+    if (
+      h === "youtube.com" ||
+      h === "www.youtube.com" ||
+      h === "m.youtube.com" ||
+      h === "music.youtube.com" ||
+      h === "youtu.be"
+    ) {
+      return { id: "youtube", label: "YouTube" };
+    }
+    if (
+      h === "tiktok.com" ||
+      h === "www.tiktok.com" ||
+      h === "m.tiktok.com" ||
+      h === "vm.tiktok.com" ||
+      h === "vt.tiktok.com"
+    ) {
+      return { id: "tiktok", label: "TikTok" };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function updateLinkStatus() {
+  const val = (els.urlInput?.value || "").trim();
+  if (!val) {
+    if (els.sourcePill) els.sourcePill.dataset.source = "";
+    if (els.sourceText) els.sourceText.textContent = "Нет ссылки";
+    if (els.leadUse) els.leadUse.setAttribute("href", "#i-link");
+    els.linkHintWrap?.classList.add("is-off");
+    return;
+  }
+
+  const plat = detectPlatform(val);
+  if (plat) {
+    if (els.sourcePill) els.sourcePill.dataset.source = plat.id;
+    if (els.sourceText) els.sourceText.textContent = plat.label;
+    if (els.leadUse) els.leadUse.setAttribute("href", plat.id === "youtube" ? "#i-youtube" : "#i-tiktok");
+    if (els.hintUse) els.hintUse.setAttribute("href", "#i-check");
+    if (els.linkHint) els.linkHint.dataset.state = "ok";
+    if (els.hintText) els.hintText.textContent = `Ссылка ${plat.label}`;
+    els.linkHintWrap?.classList.remove("is-off");
+  } else {
+    if (els.sourcePill) els.sourcePill.dataset.source = "invalid";
+    if (els.sourceText) els.sourceText.textContent = "Неверная";
+    if (els.leadUse) els.leadUse.setAttribute("href", "#i-link");
+    if (els.hintUse) els.hintUse.setAttribute("href", "#i-alert");
+    if (els.linkHint) els.linkHint.dataset.state = "err";
+    if (els.hintText) els.hintText.textContent = "Только ссылки TikTok и YouTube";
+    els.linkHintWrap?.classList.remove("is-off");
+  }
+}
+
+function setFormat(fmt) {
+  if (state.isRunning) return;
+  state.format = fmt === "mp3" ? "mp3" : "mp4";
+  if (els.formatSelect) els.formatSelect.value = state.format;
+  if (els.modeSwitch) els.modeSwitch.dataset.v = state.format;
+
+  document.querySelectorAll("#modeSwitch .mode-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.format === state.format);
+  });
+
+  els.qualityBlock?.classList.toggle("is-off", state.format === "mp3");
+  if (els.downloadBtnLabel) {
+    els.downloadBtnLabel.textContent = state.format === "mp3" ? "Скачать MP3" : "Скачать";
+  }
+}
+
+function setQuality(q) {
+  if (state.isRunning) return;
+  const allowed = ["best", "1080", "720", "480"];
+  state.quality = allowed.includes(String(q)) ? String(q) : "best";
+  if (els.qualitySelect) els.qualitySelect.value = state.quality;
+
+  document.querySelectorAll("#qualityGrid .quality-chip").forEach((chip) => {
+    chip.classList.toggle("active", chip.dataset.quality === state.quality);
+  });
+
+  if (els.qualityHint) {
+    els.qualityHint.textContent =
+      state.quality === "best" ? "Автовыбор лучшего" : `До ${state.quality}p`;
+  }
+}
+
+function buildEqualizer() {
+  if (!els.eq || els.eq.children.length > 0) return;
+  for (let i = 0; i < 16; i++) {
+    const bar = document.createElement("i");
+    bar.style.setProperty("--d", `${(i % 5) * 0.12 + 0.45}s`);
+    els.eq.appendChild(bar);
+  }
+}
+
+function setProgressUI(pct, statusLabel, stateName = "running") {
+  const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
+  if (els.progressCard) {
+    els.progressCard.dataset.state = stateName;
+    els.progressCard.style.setProperty("--p", String(safePct));
+  }
+  if (els.statusText && statusLabel) els.statusText.textContent = statusLabel;
+  if (els.progressPercent) els.progressPercent.textContent = `${safePct}%`;
+  if (els.orbText) els.orbText.textContent = `${safePct}%`;
+  if (els.barBig) els.barBig.textContent = `${safePct}%`;
+  if (els.progressBar) els.progressBar.style.width = `${safePct}%`;
+
+  const stageItems = els.stages ? Array.from(els.stages.querySelectorAll(".stage")) : [];
+  let activeIdx = 0;
+  if (safePct >= 100 || stateName === "done") activeIdx = 3;
+  else if (safePct >= 80) activeIdx = 2;
+  else if (safePct >= 15) activeIdx = 1;
+
+  stageItems.forEach((li, idx) => {
+    li.classList.toggle("done", stateName === "done" ? true : idx < activeIdx);
+    li.classList.toggle("active", stateName !== "done" && idx === activeIdx);
+  });
+}
+
+function burstConfetti() {
+  if (!state.settings.confetti || !els.confettiCanvas) return;
+  const ctx = els.confettiCanvas.getContext("2d");
+  if (!ctx) return;
+
+  els.confettiCanvas.width = window.innerWidth;
+  els.confettiCanvas.height = window.innerHeight;
+  const colors = ["#a855f7", "#38bdf8", "#f472b6", "#34d399", "#fbbf24"];
+  const pieces = Array.from({ length: 50 }, () => ({
+    x: els.confettiCanvas.width * 0.5 + (Math.random() - 0.5) * 140,
+    y: els.confettiCanvas.height * 0.45,
+    vx: (Math.random() - 0.5) * 9,
+    vy: -Math.random() * 8 - 3,
+    size: Math.random() * 7 + 4,
+    color: colors[Math.floor(Math.random() * colors.length)],
+    rot: Math.random() * Math.PI * 2,
+    vr: (Math.random() - 0.5) * 0.25
+  }));
+
+  let frame = 0;
+  function tick() {
+    frame++;
+    ctx.clearRect(0, 0, els.confettiCanvas.width, els.confettiCanvas.height);
+    pieces.forEach((p) => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.28;
+      p.rot += p.vr;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+      ctx.restore();
+    });
+    if (frame < 70) requestAnimationFrame(tick);
+    else ctx.clearRect(0, 0, els.confettiCanvas.width, els.confettiCanvas.height);
+  }
+  requestAnimationFrame(tick);
+}
+
+function stopPolling() {
+  if (state.pollTimer) {
+    clearInterval(state.pollTimer);
+    state.pollTimer = null;
+  }
+}
+
+function setRunning(running) {
+  state.isRunning = Boolean(running);
+  if (els.downloadBtn) {
+    els.downloadBtn.disabled = state.isRunning;
+    els.downloadBtn.classList.toggle("loading", state.isRunning);
+  }
+  if (els.urlInput) els.urlInput.disabled = state.isRunning;
+  if (els.pasteBtn) els.pasteBtn.disabled = state.isRunning;
+  if (els.clearLinkBtn) els.clearLinkBtn.disabled = state.isRunning;
+}
+
+async function triggerFileDownload(jobId, fileName) {
+  const dlUrl = `${GS_CFG.API_BASE}/download/${encodeURIComponent(jobId)}`;
+  const fallbackName = fileName || `GoatSaver_${Math.floor(10000000 + Math.random() * 90000000)}.mp4`;
+  try {
+    const resp = await fetch(dlUrl);
+    if (!resp.ok) throw new Error("download failed");
+    const blob = await resp.blob();
+    if (!blob || blob.size === 0) throw new Error("empty blob");
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = fallbackName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+  } catch {
+    const iframe = document.createElement("iframe");
+    iframe.style.display = "none";
+    iframe.src = dlUrl;
+    document.body.appendChild(iframe);
+    setTimeout(() => iframe.remove(), 8000);
+  }
+}
+
+function addHistoryRecord(item) {
+  state.history.unshift({
+    id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    title: item.title || item.url,
+    url: item.url,
+    platform: item.platform,
+    format: item.format,
+    quality: item.quality,
+    jobId: item.jobId,
+    createdAt: Date.now()
+  });
+  saveHistory();
+  renderHistory();
+}
+
+function escapeHtml(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function escapeAttr(s) {
+  return escapeHtml(s).replace(/'/g, "&#39;");
+}
+
+function renderHistory() {
+  const total = state.history.length;
+  const mp4Count = state.history.filter((x) => x.format === "mp4").length;
+  const mp3Count = state.history.filter((x) => x.format === "mp3").length;
+
+  if (els.statTotal) els.statTotal.textContent = String(total);
+  if (els.statMp4) els.statMp4.textContent = String(mp4Count);
+  if (els.statMp3) els.statMp3.textContent = String(mp3Count);
+  if (els.historyBadge) {
+    els.historyBadge.textContent = String(total);
+    els.historyBadge.classList.toggle("has-items", total > 0);
+  }
+
+  if (!els.historyList) return;
+  const q = state.historyQuery.trim().toLowerCase();
+  const filtered = state.history.filter((item) => {
+    const byPlatform = state.historyFilter === "all" || item.platform === state.historyFilter;
+    const byQuery =
+      !q ||
+      (item.title || "").toLowerCase().includes(q) ||
+      (item.platform || "").toLowerCase().includes(q);
+    return byPlatform && byQuery;
+  });
+
+  if (filtered.length === 0) {
+    els.historyList.innerHTML = `<li class="history-empty">История пока пуста</li>`;
+    return;
+  }
+
+  els.historyList.innerHTML = filtered
+    .map(
+      (item) => `
+      <li class="history-item flex items-center justify-between gap-2 surface r-md" data-id="${escapeAttr(item.id)}">
+        <div class="flex col gap-1 min-w-0">
+          <strong class="text-md truncate">${escapeHtml(item.title)}</strong>
+          <span class="text-xs text-muted">${escapeHtml(item.platform)} • ${item.format.toUpperCase()}${
+        item.format === "mp4" ? ` (${escapeHtml(item.quality)})` : ""
+      }</span>
+        </div>
+        <div class="flex gap-1 shrink-0">
+          <button type="button" class="mini-btn surface-2 r-sm text-xs font-bold pointer" data-action="reuse" data-url="${escapeAttr(item.url)}">Повтор</button>
+          <button type="button" class="mini-btn danger r-sm text-xs font-bold pointer" data-action="delete" data-id="${escapeAttr(item.id)}">Удалить</button>
+        </div>
+      </li>`
+    )
+    .join("");
+}
+
+function pollJob(jobId, meta) {
+  stopPolling();
+
+  state.pollTimer = setInterval(async () => {
+    try {
+      const resp = await fetch(`${GS_CFG.API_BASE}/status/${encodeURIComponent(jobId)}`);
+      const data = await resp.json();
+      if (!resp.ok || !data.success) {
+        throw new Error(data.error || "Ошибка загрузки");
+      }
+
+      const job = data.job || {};
+      const pct = Number(job.progress || 0);
+      const isDone = job.status === "completed";
+      const label = isDone ? "Загрузка успешна" : "Загрузка...";
+      setProgressUI(pct, label, isDone ? "done" : "running");
+
+      if (isDone) {
+        stopPolling();
+        setRunning(false);
+        setProgressUI(100, "Загрузка успешна", "done");
+        haptic([20, 40, 25]);
+        burstConfetti();
+        showToast("Загрузка успешна", "ok");
+
+        const finalName =
+          job.fileName ||
+          job.title ||
+          `GoatSaver_${Math.floor(10000000 + Math.random() * 90000000)}.${meta.format}`;
+
+        addHistoryRecord({
+          title: finalName,
+          url: meta.url,
+          platform: meta.platformLabel,
+          format: meta.format,
+          quality: meta.quality,
+          jobId
+        });
+
+        triggerFileDownload(jobId, finalName);
+      } else if (job.status === "failed") {
+        stopPolling();
+        setRunning(false);
+        setProgressUI(0, "Ошибка загрузки", "error");
+        showToast("Ошибка загрузки", "err");
+      }
+    } catch {
+      stopPolling();
+      setRunning(false);
+      setProgressUI(0, "Ошибка загрузки", "error");
+      showToast("Ошибка загрузки", "err");
+    }
+  }, GS_CFG.POLL_MS);
+}
+
+async function startDownload() {
+  if (state.isRunning) return;
+  const rawUrl = (els.urlInput?.value || "").trim();
+  if (!rawUrl) {
+    showToast("Вставь ссылку на TikTok или YouTube", "err");
+    els.urlInput?.focus();
+    return;
+  }
+
+  const plat = detectPlatform(rawUrl);
+  if (!plat) {
+    showToast("Только ссылки TikTok и YouTube", "err");
+    return;
+  }
+
+  setRunning(true);
+  setProgressUI(8, "Загрузка...", "running");
+  haptic(15);
+
+  const endpoint = state.format === "mp3" ? "/prepare/mp3" : "/prepare/mp4";
+  try {
+    const resp = await fetch(`${GS_CFG.API_BASE}${endpoint}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: rawUrl,
+        formatId: state.format === "mp4" ? state.quality : null
+      })
+    });
+    const payload = await resp.json();
+    if (!resp.ok || !payload.success || !payload.jobId) {
+      throw new Error(payload.error || "Ошибка загрузки");
+    }
+
+    pollJob(payload.jobId, {
+      url: rawUrl,
+      platformLabel: plat.label,
+      format: state.format,
+      quality: state.quality
+    });
+  } catch {
+    setRunning(false);
+    setProgressUI(0, "Ошибка загрузки", "error");
+    showToast("Ошибка загрузки", "err");
+  }
+}
+
+function switchTab(tabName) {
+  const valid = ["download", "history", "settings"];
+  const next = valid.includes(tabName) ? tabName : "download";
+  state.activeTab = next;
+
+  document.querySelectorAll(".screen").forEach((sec) => {
+    sec.classList.toggle("active", sec.id === `tab-${next}`);
+  });
+
+  const navItems = Array.from(document.querySelectorAll("#bottomNav .nav-item"));
+  const idx = navItems.findIndex((btn) => btn.dataset.tab === next);
+  navItems.forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === next));
+  if (els.bottomNav && idx >= 0) {
+    els.bottomNav.style.setProperty("--tab-i", String(idx));
+  }
+
+  els.actionDock?.classList.toggle("is-hidden", next !== "download");
+
+  if (els.screenTitle) {
+    if (next === "download") els.screenTitle.textContent = "GoatSaver";
+    if (next === "history") els.screenTitle.textContent = "История";
+    if (next === "settings") els.screenTitle.textContent = "Настройки";
+  }
+  if (els.screenSubtitle) {
+    if (next === "download") els.screenSubtitle.textContent = "TikTok & YouTube";
+    if (next === "history") els.screenSubtitle.textContent = "Сохранённые файлы";
+    if (next === "settings") els.screenSubtitle.textContent = "Внешний вид и эффекты";
+  }
+}
+
+function applySettings() {
+  const s = state.settings;
+  const root = document.documentElement;
+  let resolvedMode = s.mode;
+  if (resolvedMode === "auto") {
+    resolvedMode = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  }
+  root.dataset.mode = resolvedMode;
+  root.dataset.accent = s.accent || "violet";
+  root.dataset.glass = s.glass ? "on" : "off";
+  root.dataset.anim = s.anim ? "on" : "off";
+  root.dataset.bgLive = s.bgLive ? "on" : "off";
+  root.dataset.particles = s.particles ? "on" : "off";
+
+  if (els.progressCard) {
+    els.progressCard.dataset.loader = s.loader || "orb";
+  }
+
+  document.querySelectorAll("#modeTiles .tile").forEach((tile) => {
+    tile.classList.toggle("active", tile.dataset.setMode === s.mode);
+  });
+  document.querySelectorAll("#accentSwatches .swatch").forEach((sw) => {
+    sw.classList.toggle("active", sw.dataset.accent === s.accent);
+  });
+  document.querySelectorAll("#loaderOpts .ld-opt").forEach((opt) => {
+    opt.classList.toggle("active", opt.dataset.loader === s.loader);
+  });
+  document.querySelectorAll('.set-row .switch[data-key]').forEach((sw) => {
+    const key = sw.dataset.key;
+    const on = Boolean(s[key]);
+    sw.setAttribute("aria-checked", on ? "true" : "false");
+    sw.classList.toggle("on", on);
+  });
+
+  saveSettings();
+}
+
+function finishSplash() {
+  if (els.splashBar) els.splashBar.style.width = "100%";
+  if (els.splashPct) els.splashPct.textContent = "100%";
+  if (els.splashStatus) els.splashStatus.textContent = "Готово";
+  if (els.splashScreen) {
+    els.splashScreen.classList.add("done");
+    setTimeout(() => {
+      if (els.splashScreen) els.splashScreen.style.display = "none";
+    }, 240);
+  }
+}
+
+function bindEvents() {
+  els.pasteBtn?.addEventListener("click", async () => {
+    try {
+      const txt = await navigator.clipboard.readText();
+      if (!txt || !txt.trim()) {
+        showToast("Буфер обмена пуст", "err");
+        return;
+      }
+      if (els.urlInput) {
+        els.urlInput.value = txt.trim();
+        updateLinkStatus();
+        haptic(10);
+      }
+    } catch {
+      showToast("Вставь ссылку вручную в поле", "info");
+      els.urlInput?.focus();
+    }
+  });
+
+  els.clearLinkBtn?.addEventListener("click", () => {
+    if (els.urlInput) els.urlInput.value = "";
+    updateLinkStatus();
+    setProgressUI(0, "Готов к скачиванию", "idle");
+    haptic(8);
+  });
+
+  els.urlInput?.addEventListener("input", updateLinkStatus);
+  els.urlInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      startDownload();
+    }
+  });
+
+  document.querySelectorAll("#modeSwitch .mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setFormat(btn.dataset.format);
+      haptic(10);
+    });
+  });
+
+  document.querySelectorAll("#qualityGrid .quality-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      setQuality(chip.dataset.quality);
+      haptic(10);
+    });
+  });
+
+  els.downloadBtn?.addEventListener("click", startDownload);
+
+  els.appLogo?.addEventListener("click", () => {
+    switchTab("download");
+    haptic(8);
+  });
+
+  els.themeBtn?.addEventListener("click", () => {
+    state.settings.mode = state.settings.mode === "light" ? "dark" : "light";
+    applySettings();
+    haptic(10);
+  });
+
+  document.querySelectorAll("#bottomNav .nav-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      switchTab(btn.dataset.tab);
+      haptic(10);
+    });
+  });
+
+  els.historySearch?.addEventListener("input", (e) => {
+    state.historyQuery = e.target.value || "";
+    renderHistory();
+  });
+
+  document.querySelectorAll("#filterRow .filter-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      state.historyFilter = chip.dataset.filter || "all";
+      document.querySelectorAll("#filterRow .filter-chip").forEach((c) => {
+        c.classList.toggle("active", c === chip);
+      });
+      renderHistory();
+    });
+  });
+
+  els.historyList?.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-action]");
+    if (!btn) return;
+    const action = btn.dataset.action;
+    if (action === "reuse" && btn.dataset.url) {
+      if (els.urlInput) {
+        els.urlInput.value = btn.dataset.url;
+        updateLinkStatus();
+      }
+      switchTab("download");
+      showToast("Ссылка подставлена", "info");
+    } else if (action === "delete" && btn.dataset.id) {
+      state.history = state.history.filter((item) => item.id !== btn.dataset.id);
+      saveHistory();
+      renderHistory();
+    }
+  });
+
+  const wipeHistory = () => {
+    state.history = [];
+    saveHistory();
+    renderHistory();
+    showToast("История очищена", "info");
+  };
+  els.clearHistoryBtn?.addEventListener("click", wipeHistory);
+  els.settingsClearHistory?.addEventListener("click", wipeHistory);
+
+  document.querySelectorAll("#modeTiles .tile").forEach((tile) => {
+    tile.addEventListener("click", () => {
+      state.settings.mode = tile.dataset.setMode || "dark";
+      applySettings();
+      haptic(10);
+    });
+  });
+
+  document.querySelectorAll("#accentSwatches .swatch").forEach((sw) => {
+    sw.addEventListener("click", () => {
+      state.settings.accent = sw.dataset.accent || "violet";
+      applySettings();
+      haptic(10);
+    });
+  });
+
+  document.querySelectorAll("#loaderOpts .ld-opt").forEach((opt) => {
+    opt.addEventListener("click", () => {
+      state.settings.loader = opt.dataset.loader || "orb";
+      applySettings();
+      haptic(10);
+    });
+  });
+
+  document.querySelectorAll('.set-row .switch[data-key]').forEach((sw) => {
+    sw.addEventListener("click", () => {
+      const key = sw.dataset.key;
+      state.settings[key] = !state.settings[key];
+      applySettings();
+      haptic(10);
+    });
+  });
+
+  els.resetSettingsBtn?.addEventListener("click", () => {
+    state.settings = { ...DEFAULT_SETTINGS };
+    applySettings();
+    showToast("Настройки сброшены", "info");
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  buildEqualizer();
+  applySettings();
+  setFormat("mp4");
+  setQuality("best");
+  setProgressUI(0, "Готов к скачиванию", "idle");
+  updateLinkStatus();
+  renderHistory();
+  switchTab("download");
+  bindEvents();
+
+  if (els.splashBar) els.splashBar.style.width = "70%";
+  if (els.splashPct) els.splashPct.textContent = "70%";
+
+  fetch(`${GS_CFG.API_BASE}/health`)
+    .catch(() => {})
+    .finally(() => setTimeout(finishSplash, 150));
+
+  setTimeout(finishSplash, 800);
+});
+
