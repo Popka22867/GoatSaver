@@ -10,21 +10,21 @@ const GS_CFG = {
     !window.location.origin.includes("localhost")
       ? "/api"
       : "https://goatsaver.onrender.com/api",
-  POLL_MS: 650,
-  REQUEST_TIMEOUT_MS: 15000,
-  MAX_POLL_ERRORS: 6,
-  SPLASH_MIN_MS: 2200,
+  POLL_MS: 750,
+  REQUEST_TIMEOUT_MS: 20000,
+  MAX_POLL_ERRORS: 8,
+  SPLASH_MIN_MS: 2000,
   SPLASH_STEPS: [
-    { pct: 22, status: "Подключение...", step: "Установка защищённого канала" },
-    { pct: 54, status: "Загрузка интерфейса...", step: "Синхронизация эффектов и модулей" },
-    { pct: 84, status: "Проверка потока TikTok...", step: "Настройка прямого скачивания" },
-    { pct: 100, status: "Готово к работе", step: "GoatSaver активен" }
+    { pct: 25, status: "Подключение...", step: "Установка соединения" },
+    { pct: 60, status: "Загрузка...", step: "Запуск интерфейса и эффектов" },
+    { pct: 90, status: "Почти готово...", step: "Проверка канала TikTok" },
+    { pct: 100, status: "Готово", step: "GoatSaver запущен" }
   ],
-  DOWNLOAD_STAGES: [
-    { until: 24, status: "Подключение...", detail: "Подключение к потоку TikTok" },
-    { until: 58, status: "Получение медиа...", detail: "Чтение видео и звуковой дорожки" },
-    { until: 88, status: "Сборка файла...", detail: "Формирование чистого файла без водяных знаков" },
-    { until: 100, status: "Почти готово...", detail: "Подготовка прямой выдачи файла" }
+  DOWNLOAD_STEPS: [
+    { until: 25, status: "Связь...", detail: "Подключение к узлу загрузки" },
+    { until: 60, status: "Поток...", detail: "Получение медиапотока TikTok" },
+    { until: 90, status: "Сборка...", detail: "Формирование итогового файла" },
+    { until: 100, status: "Отправка...", detail: "Передача файла в браузер" }
   ],
   SETTINGS_KEY: "goatsaver_settings_v1",
   HISTORY_KEY: "goatsaver_history_v1",
@@ -104,7 +104,6 @@ const els = {
   toastBox: document.getElementById("toastBox"),
   appLogo: document.getElementById("appLogo"),
   screenTitle: document.getElementById("screenTitle"),
-  screenSubtitle: document.getElementById("screenSubtitle"),
   sourcePill: document.getElementById("sourcePill"),
   sourceText: document.getElementById("sourceText"),
   themeBtn: document.getElementById("themeBtn"),
@@ -393,14 +392,14 @@ function resolveStageMeta(pct, stateName, customStatus, customDetail) {
   if (stateName === "done") {
     return {
       status: customStatus || "Загрузка успешна",
-      detail: customDetail || "Файл готов к сохранению",
+      detail: customDetail || "Файл отправлен",
       stageIdx: 3
     };
   }
   if (stateName === "error") {
     return {
       status: customStatus || "Ошибка загрузки",
-      detail: customDetail || "Не удалось получить видео с TikTok",
+      detail: customDetail || "Проверь ссылку и попробуй снова",
       stageIdx: 0
     };
   }
@@ -412,11 +411,11 @@ function resolveStageMeta(pct, stateName, customStatus, customDetail) {
     };
   }
 
-  let matched = GS_CFG.DOWNLOAD_STAGES[GS_CFG.DOWNLOAD_STAGES.length - 1];
+  let matched = GS_CFG.DOWNLOAD_STEPS[GS_CFG.DOWNLOAD_STEPS.length - 1];
   let stageIdx = 2;
-  for (let i = 0; i < GS_CFG.DOWNLOAD_STAGES.length; i++) {
-    if (pct <= GS_CFG.DOWNLOAD_STAGES[i].until) {
-      matched = GS_CFG.DOWNLOAD_STAGES[i];
+  for (let i = 0; i < GS_CFG.DOWNLOAD_STEPS.length; i++) {
+    if (pct <= GS_CFG.DOWNLOAD_STEPS[i].until) {
+      matched = GS_CFG.DOWNLOAD_STEPS[i];
       stageIdx = Math.min(2, i);
       break;
     }
@@ -464,7 +463,7 @@ function setProgressUI(pct, statusLabel, stateName = "running", detailLabel = ""
     return;
   }
 
-  applyVisualProgress(Math.max(state.visualPct, Math.min(safeTarget, 6)), "running", statusLabel, detailLabel);
+  applyVisualProgress(Math.max(state.visualPct, Math.min(safeTarget, 8)), "running", statusLabel, detailLabel);
 
   if (state.smoothTimer) return;
   state.smoothTimer = setInterval(() => {
@@ -544,13 +543,29 @@ function setRunning(running) {
   }
 }
 
-function triggerFileDownload(jobId) {
+async function triggerFileDownload(jobId, fileName) {
   const dlUrl = `${GS_CFG.API_BASE}/download/${encodeURIComponent(jobId)}`;
-  const iframe = document.createElement("iframe");
-  iframe.style.display = "none";
-  iframe.src = dlUrl;
-  document.body.appendChild(iframe);
-  setTimeout(() => iframe.remove(), 8000);
+  const fallbackName = fileName || `GoatSaver_${Math.floor(10000000 + Math.random() * 90000000)}.mp4`;
+  try {
+    const resp = await fetch(dlUrl);
+    if (!resp.ok) throw new Error("download failed");
+    const blob = await resp.blob();
+    if (!blob || blob.size === 0) throw new Error("empty blob");
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = fallbackName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+  } catch {
+    const iframe = document.createElement("iframe");
+    iframe.style.display = "none";
+    iframe.src = dlUrl;
+    document.body.appendChild(iframe);
+    setTimeout(() => iframe.remove(), 8000);
+  }
 }
 
 function addHistoryRecord(item) {
@@ -638,13 +653,13 @@ function pollJob(jobId, meta) {
 
       state.pollErrors = 0;
       const job = data.job || {};
-      const serverPct = Number(job.progress || 0);
+      const pct = Number(job.progress || 0);
       const isDone = job.status === "completed";
 
       if (isDone) {
         stopPolling();
         setRunning(false);
-        setProgressUI(100, "Загрузка успешна", "done", "Файл отправлен на скачивание");
+        setProgressUI(100, "Загрузка успешна", "done", "Файл готов");
         haptic([20, 40, 25]);
         burstConfetti();
         showToast("Загрузка успешна", "ok");
@@ -663,14 +678,14 @@ function pollJob(jobId, meta) {
           jobId
         });
 
-        triggerFileDownload(jobId);
+        triggerFileDownload(jobId, finalName);
       } else if (job.status === "failed") {
         stopPolling();
         setRunning(false);
         setProgressUI(0, "Ошибка загрузки", "error", "Проверь ссылку TikTok и попробуй снова");
         showToast("Ошибка загрузки", "err");
       } else {
-        const guidedPct = Math.max(state.targetPct, Math.min(92, serverPct > 0 ? serverPct : state.targetPct + 9));
+        const guidedPct = Math.max(state.targetPct, Math.min(92, pct > 0 ? pct : state.targetPct + 10));
         setProgressUI(guidedPct, "", "running", "");
       }
     } catch {
@@ -696,13 +711,13 @@ async function startDownload() {
 
   const plat = detectPlatform(rawUrl);
   if (!plat) {
-    showToast("Поддерживаются только ссылки TikTok", "err");
+    showToast("Только ссылки TikTok", "err");
     return;
   }
 
   state.visualPct = 0;
   setRunning(true);
-  setProgressUI(18, "Подключение...", "running", "Подключение к потоку TikTok");
+  setProgressUI(20, "Связь...", "running", "Подключение к узлу загрузки");
   haptic(15);
 
   const endpoint = state.format === "mp3" ? "/prepare/mp3" : "/prepare/mp4";
@@ -720,7 +735,7 @@ async function startDownload() {
       throw new Error(payload.error || "Ошибка загрузки");
     }
 
-    setProgressUI(42, "Получение медиа...", "running", "Чтение потока TikTok");
+    setProgressUI(45, "Поток...", "running", "Получение медиапотока TikTok");
     pollJob(payload.jobId, {
       url: rawUrl,
       platformLabel: "TikTok",
@@ -757,11 +772,6 @@ function switchTab(tabName) {
     if (next === "history") els.screenTitle.textContent = "История";
     if (next === "settings") els.screenTitle.textContent = "Настройки";
   }
-  if (els.screenSubtitle) {
-    if (next === "download") els.screenSubtitle.textContent = "TikTok Downloader";
-    if (next === "history") els.screenSubtitle.textContent = "Сохранённые файлы";
-    if (next === "settings") els.screenSubtitle.textContent = "Внешний вид и эффекты";
-  }
 }
 
 function applySettings() {
@@ -791,7 +801,7 @@ function applySettings() {
   document.querySelectorAll("#loaderOpts .ld-opt").forEach((opt) => {
     opt.classList.toggle("active", opt.dataset.loader === s.loader);
   });
-  document.querySelectorAll('.set-row .switch[data-key], .switch[data-key]').forEach((sw) => {
+  document.querySelectorAll('.set-row .switch[data-key]').forEach((sw) => {
     const key = sw.dataset.key;
     const on = Boolean(s[key]);
     sw.setAttribute("aria-checked", on ? "true" : "false");
@@ -805,7 +815,7 @@ function applySettings() {
 
 function runSplashSequence() {
   const steps = GS_CFG.SPLASH_STEPS;
-  const stepInterval = Math.max(320, Math.floor(GS_CFG.SPLASH_MIN_MS / steps.length));
+  const stepInterval = Math.max(300, Math.floor(GS_CFG.SPLASH_MIN_MS / steps.length));
   let idx = 0;
 
   function applySplashStep(item) {
@@ -827,7 +837,7 @@ function runSplashSequence() {
         els.splashScreen.classList.add("done");
         setTimeout(() => {
           if (els.splashScreen) els.splashScreen.style.display = "none";
-        }, 360);
+        }, 320);
       }
     }
   }, stepInterval);
@@ -967,7 +977,7 @@ function bindEvents() {
     });
   });
 
-  document.querySelectorAll('.set-row .switch[data-key], .switch[data-key]').forEach((sw) => {
+  document.querySelectorAll('.set-row .switch[data-key]').forEach((sw) => {
     sw.addEventListener("click", () => {
       const key = sw.dataset.key;
       state.settings[key] = !state.settings[key];
