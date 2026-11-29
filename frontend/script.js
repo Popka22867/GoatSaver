@@ -1,10 +1,12 @@
 /* =========================================================
-   КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (ПОЛНЫЙ СКРИПТ)
+   КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (БЫСТРОЕ СКАЧИВАНИЕ)
    ========================================================= */
 const GS_CFG = {
   CLOUD_ORIGIN: "https://goatsaver.onrender.com",
   API_BASE: "https://goatsaver.onrender.com/api",
-  POLL_MS: 850,
+  POLL_MS: 800,
+  REQUEST_TIMEOUT_MS: 15000,
+  MAX_POLL_ERRORS: 6,
   SETTINGS_KEY: "goatsaver_settings_v1",
   HISTORY_KEY: "goatsaver_history_v1",
   MAX_HISTORY: 100,
@@ -64,6 +66,7 @@ const state = {
   quality: "best",
   isRunning: false,
   pollTimer: null,
+  pollErrors: 0,
   particles: [],
   particleRaf: null,
   eqRaf: null,
@@ -121,6 +124,12 @@ const els = {
   fxCanvas: document.getElementById("fxCanvas"),
   confettiCanvas: document.getElementById("confettiCanvas")
 };
+
+function fetchWithTimeout(url, options = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), GS_CFG.REQUEST_TIMEOUT_MS);
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
 
 function haptic(pattern = 12) {
   if (!state.settings.haptics || !navigator.vibrate) return;
@@ -430,6 +439,7 @@ function stopPolling() {
     clearInterval(state.pollTimer);
     state.pollTimer = null;
   }
+  state.pollErrors = 0;
 }
 
 function setRunning(running) {
@@ -446,29 +456,15 @@ function setRunning(running) {
   }
 }
 
-async function triggerFileDownload(jobId, fileName) {
+function launchBrowserDownload(jobId) {
   const dlUrl = `${GS_CFG.API_BASE}/download/${encodeURIComponent(jobId)}`;
-  const fallbackName = fileName || `GoatSaver_${Math.floor(10000000 + Math.random() * 90000000)}.mp4`;
-  try {
-    const resp = await fetch(dlUrl);
-    if (!resp.ok) throw new Error("download failed");
-    const blob = await resp.blob();
-    if (!blob || blob.size === 0) throw new Error("empty blob");
-    const blobUrl = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = blobUrl;
-    a.download = fallbackName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
-  } catch {
-    const iframe = document.createElement("iframe");
-    iframe.style.display = "none";
-    iframe.src = dlUrl;
-    document.body.appendChild(iframe);
-    setTimeout(() => iframe.remove(), 8000);
-  }
+  const a = document.createElement("a");
+  a.href = dlUrl;
+  a.rel = "noopener";
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => a.remove(), 500);
 }
 
 function addHistoryRecord(item) {
@@ -551,17 +547,18 @@ function pollJob(jobId, meta) {
 
   state.pollTimer = setInterval(async () => {
     try {
-      const resp = await fetch(`${GS_CFG.API_BASE}/status/${encodeURIComponent(jobId)}`);
+      const resp = await fetchWithTimeout(`${GS_CFG.API_BASE}/status/${encodeURIComponent(jobId)}`);
       const data = await resp.json();
-      if (!resp.ok || !data.success) {
-        throw new Error(data.error || "Ошибка загрузки");
+      if (!resp.ok || !data || data.success === false) {
+        throw new Error((data && data.error) || "Ошибка статуса");
       }
 
-      const job = data.job || {};
+      state.pollErrors = 0;
+      const job = data.job || data;
       const pct = Number(job.progress || 0);
-      const isDone = job.status === "completed";
+      const isDone = job.status === "completed" || pct >= 100;
       const label = isDone ? "Загрузка успешна" : "Загрузка...";
-      setProgressUI(pct, label, isDone ? "done" : "running");
+      setProgressUI(isDone ? 100 : pct, label, isDone ? "done" : "running");
 
       if (isDone) {
         stopPolling();
@@ -585,18 +582,21 @@ function pollJob(jobId, meta) {
           jobId
         });
 
-        triggerFileDownload(jobId, finalName);
-      } else if (job.status === "failed") {
+        launchBrowserDownload(jobId);
+      } else if (job.status === "failed" || job.status === "error") {
         stopPolling();
         setRunning(false);
         setProgressUI(0, "Ошибка загрузки", "error");
-        showToast("Ошибка загрузки", "err");
+        showToast(job.error || "Ошибка загрузки", "err");
       }
     } catch {
-      stopPolling();
-      setRunning(false);
-      setProgressUI(0, "Ошибка загрузки", "error");
-      showToast("Ошибка загрузки", "err");
+      state.pollErrors += 1;
+      if (state.pollErrors >= GS_CFG.MAX_POLL_ERRORS) {
+        stopPolling();
+        setRunning(false);
+        setProgressUI(0, "Ошибка загрузки", "error");
+        showToast("Сервер не отвечает, попробуй ещё раз", "err");
+      }
     }
   }, GS_CFG.POLL_MS);
 }
@@ -617,12 +617,12 @@ async function startDownload() {
   }
 
   setRunning(true);
-  setProgressUI(8, "Загрузка...", "running");
+  setProgressUI(12, "Загрузка...", "running");
   haptic(15);
 
   const endpoint = state.format === "mp3" ? "/prepare/mp3" : "/prepare/mp4";
   try {
-    const resp = await fetch(`${GS_CFG.API_BASE}${endpoint}`, {
+    const resp = await fetchWithTimeout(`${GS_CFG.API_BASE}${endpoint}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -631,8 +631,8 @@ async function startDownload() {
       })
     });
     const payload = await resp.json();
-    if (!resp.ok || !payload.success || !payload.jobId) {
-      throw new Error(payload.error || "Ошибка загрузки");
+    if (!resp.ok || !payload || payload.success === false || !payload.jobId) {
+      throw new Error((payload && payload.error) || "Ошибка запуска");
     }
 
     pollJob(payload.jobId, {
@@ -895,7 +895,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (els.splashBar) els.splashBar.style.width = "70%";
   if (els.splashPct) els.splashPct.textContent = "70%";
 
-  fetch(`${GS_CFG.API_BASE}/health`)
+  fetchWithTimeout(`${GS_CFG.API_BASE}/health`)
     .catch(() => {})
     .finally(() => setTimeout(finishSplash, 150));
 
