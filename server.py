@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, unquote, urlparse
 
 # =========================================================
-# КОНФИГУРАЦИЯ СЕРВЕРА GOATSAVER (ОБЛАЧНЫЙ РЕЖИМ)
+# КОНФИГУРАЦИЯ СЕРВЕРА GOATSAVER (ТОЛЬКО TIKTOK)
 # =========================================================
 CFG = {
     "HOST": "0.0.0.0",
@@ -23,8 +23,7 @@ CFG = {
     "FILE_PREFIX": "GoatSaver_",
     "FILE_DIGITS": 8,
     "DEFAULT_QUALITY": "best",
-    "JOB_TIMEOUT_SEC": 300,
-    "YT_PLAYER_CLIENTS": "android,web,mweb",
+    "JOB_TIMEOUT_SEC": 240,
 }
 
 os.makedirs(CFG["TEMP_DIR"], exist_ok=True)
@@ -55,8 +54,6 @@ def detect_platform(url: str):
         if parsed.scheme not in ("http", "https"):
             return None
         host = (parsed.hostname or "").lower()
-        if host in ("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"):
-            return "youtube"
         if host in ("tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"):
             return "tiktok"
         return None
@@ -110,22 +107,9 @@ def find_downloaded_file(job_id: str, reported_path: str, fmt: str):
     return matches[0] if matches else None
 
 
-def build_ytdlp_cmd(job_id: str, url: str, platform: str, fmt: str, format_id: str | None) -> list[str]:
+def run_download_worker(job_id: str, url: str, fmt: str, format_id: str | None):
     temp_tpl = os.path.join(CFG["TEMP_DIR"], f"{job_id}_%(id)s.%(ext)s")
-    cmd = [
-        CFG["YTDLP_BIN"],
-        "--no-playlist",
-        "--no-warnings",
-        "--newline",
-        "-o",
-        temp_tpl,
-    ]
-
-    if platform == "youtube":
-        cmd += [
-            "--extractor-args",
-            f"youtube:player_client={CFG['YT_PLAYER_CLIENTS']}",
-        ]
+    cmd = [CFG["YTDLP_BIN"], "--no-playlist", "--no-warnings", "--newline", "-o", temp_tpl]
 
     quality = (format_id or CFG["DEFAULT_QUALITY"]).strip().lower()
     if quality in ("", "max"):
@@ -135,21 +119,16 @@ def build_ytdlp_cmd(job_id: str, url: str, platform: str, fmt: str, format_id: s
         cmd += ["-x", "--audio-format", "mp3", "--audio-quality", "0"]
     else:
         if quality in ("1080", "720", "480"):
-            cmd += ["-f", f"bv*[height<={quality}]+ba/b[height<={quality}]/best"]
+            cmd += ["-f", f"bestvideo[height<={quality}]+bestaudio/best[height<={quality}]/best"]
         else:
-            cmd += ["-f", "best/bv*+ba/b"]
+            cmd += ["-f", "best/bestvideo+bestaudio"]
         cmd += ["--merge-output-format", "mp4"]
 
     cmd += ["--print", "after_move:filepath", url]
-    return cmd
-
-
-def run_download_worker(job_id: str, url: str, platform: str, fmt: str, format_id: str | None):
-    cmd = build_ytdlp_cmd(job_id, url, platform, fmt, format_id)
 
     with JOBS_LOCK:
         JOBS[job_id]["statusText"] = "Загрузка..."
-        JOBS[job_id]["progress"] = 10
+        JOBS[job_id]["progress"] = 25
 
     try:
         proc = subprocess.Popen(
@@ -167,7 +146,7 @@ def run_download_worker(job_id: str, url: str, platform: str, fmt: str, format_i
             lines.append(clean)
             m = re.search(r"(\d{1,3}(?:\.\d+)?)%", clean)
             if m:
-                pct = max(15, min(95, int(round(float(m.group(1))))))
+                pct = max(25, min(92, int(round(float(m.group(1))))))
                 with JOBS_LOCK:
                     JOBS[job_id]["progress"] = pct
                     JOBS[job_id]["statusText"] = "Загрузка..."
@@ -343,7 +322,7 @@ class GoatSaverHandler(BaseHTTPRequestHandler):
             url = (data.get("url") or "").strip()
             platform = detect_platform(url)
             if not platform:
-                return self._send_json(400, {"success": False, "error": "Только YouTube и TikTok"})
+                return self._send_json(400, {"success": False, "error": "Поддерживаются только ссылки TikTok"})
             fmt = "mp3" if pathname.endswith("/mp3") else "mp4"
             fmt_id = data.get("formatId") or CFG["DEFAULT_QUALITY"]
             job_id = f"job_{int(time.time())}_{uuid.uuid4().hex[:6]}"
@@ -355,7 +334,7 @@ class GoatSaverHandler(BaseHTTPRequestHandler):
                     "format": fmt,
                     "quality": fmt_id,
                     "status": "processing",
-                    "progress": 5,
+                    "progress": 20,
                     "statusText": "Загрузка...",
                     "filePath": None,
                     "fileName": None,
@@ -364,7 +343,7 @@ class GoatSaverHandler(BaseHTTPRequestHandler):
                 }
             threading.Thread(
                 target=run_download_worker,
-                args=(job_id, url, platform, fmt, fmt_id),
+                args=(job_id, url, fmt, fmt_id),
                 daemon=True,
             ).start()
             return self._send_json(200, {"success": True, "jobId": job_id})
@@ -374,5 +353,5 @@ class GoatSaverHandler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     srv = ThreadingHTTPServer((CFG["HOST"], CFG["PORT"]), GoatSaverHandler)
-    print(f"GoatSaver cloud server listening on {CFG['HOST']}:{CFG['PORT']}")
+    print(f"GoatSaver TikTok server listening on {CFG['HOST']}:{CFG['PORT']}")
     srv.serve_forever()
