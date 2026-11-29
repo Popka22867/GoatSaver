@@ -1,5 +1,5 @@
 /* =========================================================
-   КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (ТОЛЬКО TIKTOK И YOUTUBE)
+   КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (ТОЛЬКО TIKTOK)
    ========================================================= */
 const GS_CFG = {
   CLOUD_ORIGIN: "https://goatsaver.onrender.com",
@@ -10,9 +10,22 @@ const GS_CFG = {
     !window.location.origin.includes("localhost")
       ? "/api"
       : "https://goatsaver.onrender.com/api",
-  POLL_MS: 750,
+  POLL_MS: 650,
   REQUEST_TIMEOUT_MS: 15000,
   MAX_POLL_ERRORS: 6,
+  SPLASH_MIN_MS: 2200,
+  SPLASH_STEPS: [
+    { pct: 22, status: "Подключение...", step: "Установка защищённого канала" },
+    { pct: 54, status: "Загрузка интерфейса...", step: "Синхронизация эффектов и модулей" },
+    { pct: 84, status: "Проверка потока TikTok...", step: "Настройка прямого скачивания" },
+    { pct: 100, status: "Готово к работе", step: "GoatSaver активен" }
+  ],
+  DOWNLOAD_STAGES: [
+    { until: 24, status: "Подключение...", detail: "Подключение к потоку TikTok" },
+    { until: 58, status: "Получение медиа...", detail: "Чтение видео и звуковой дорожки" },
+    { until: 88, status: "Сборка файла...", detail: "Формирование чистого файла без водяных знаков" },
+    { until: 100, status: "Почти готово...", detail: "Подготовка прямой выдачи файла" }
+  ],
   SETTINGS_KEY: "goatsaver_settings_v1",
   HISTORY_KEY: "goatsaver_history_v1",
   MAX_HISTORY: 100,
@@ -73,6 +86,9 @@ const state = {
   isRunning: false,
   pollTimer: null,
   pollErrors: 0,
+  visualPct: 0,
+  targetPct: 0,
+  smoothTimer: null,
   particles: [],
   particleRaf: null,
   eqRaf: null,
@@ -84,6 +100,7 @@ const els = {
   splashBar: document.getElementById("splashBar"),
   splashPct: document.getElementById("splashPct"),
   splashStatus: document.getElementById("splashStatus"),
+  splashStep: document.getElementById("splashStep"),
   toastBox: document.getElementById("toastBox"),
   appLogo: document.getElementById("appLogo"),
   screenTitle: document.getElementById("screenTitle"),
@@ -107,6 +124,7 @@ const els = {
   qualityHint: document.getElementById("qualityHint"),
   progressCard: document.getElementById("progressCard"),
   statusText: document.getElementById("statusText"),
+  detailStepText: document.getElementById("detailStepText"),
   progressPercent: document.getElementById("progressPercent"),
   orbText: document.getElementById("orbText"),
   barBig: document.getElementById("barBig"),
@@ -229,6 +247,16 @@ function syncParticlesLoop() {
   state.particleRaf = requestAnimationFrame(renderFrame);
 }
 
+function buildEqualizer() {
+  if (!els.eq) return;
+  els.eq.innerHTML = "";
+  for (let i = 0; i < GS_CFG.EQ_BAR_COUNT; i++) {
+    const bar = document.createElement("i");
+    bar.style.height = "14px";
+    els.eq.appendChild(bar);
+  }
+}
+
 function stopEqualizerLoop() {
   if (state.eqRaf) {
     cancelAnimationFrame(state.eqRaf);
@@ -278,15 +306,6 @@ function detectPlatform(raw) {
     if (!["http:", "https:"].includes(u.protocol)) return null;
     const h = u.hostname.toLowerCase();
     if (
-      h === "youtube.com" ||
-      h === "www.youtube.com" ||
-      h === "m.youtube.com" ||
-      h === "music.youtube.com" ||
-      h === "youtu.be"
-    ) {
-      return { id: "youtube", label: "YouTube" };
-    }
-    if (
       h === "tiktok.com" ||
       h === "www.tiktok.com" ||
       h === "m.tiktok.com" ||
@@ -315,7 +334,7 @@ function updateLinkStatus() {
   if (plat) {
     if (els.sourcePill) els.sourcePill.dataset.source = plat.id;
     if (els.sourceText) els.sourceText.textContent = plat.label;
-    if (els.leadUse) els.leadUse.setAttribute("href", plat.id === "youtube" ? "#i-youtube" : "#i-tiktok");
+    if (els.leadUse) els.leadUse.setAttribute("href", "#i-tiktok");
     if (els.hintUse) els.hintUse.setAttribute("href", "#i-check");
     if (els.linkHint) els.linkHint.dataset.state = "ok";
     if (els.hintText) els.hintText.textContent = `Ссылка ${plat.label}`;
@@ -326,7 +345,7 @@ function updateLinkStatus() {
     if (els.leadUse) els.leadUse.setAttribute("href", "#i-link");
     if (els.hintUse) els.hintUse.setAttribute("href", "#i-alert");
     if (els.linkHint) els.linkHint.dataset.state = "err";
-    if (els.hintText) els.hintText.textContent = "Только ссылки TikTok и YouTube";
+    if (els.hintText) els.hintText.textContent = "Только ссылки TikTok";
     els.linkHintWrap?.classList.remove("is-off");
   }
 }
@@ -363,24 +382,64 @@ function setQuality(q) {
   }
 }
 
-function buildEqualizer() {
-  if (!els.eq) return;
-  els.eq.innerHTML = "";
-  for (let i = 0; i < GS_CFG.EQ_BAR_COUNT; i++) {
-    const bar = document.createElement("i");
-    bar.style.setProperty("--d", `${(i % 5) * 0.12 + 0.45}s`);
-    bar.style.height = "14px";
-    els.eq.appendChild(bar);
+function stopSmoothProgress() {
+  if (state.smoothTimer) {
+    clearInterval(state.smoothTimer);
+    state.smoothTimer = null;
   }
 }
 
-function setProgressUI(pct, statusLabel, stateName = "running") {
-  const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
+function resolveStageMeta(pct, stateName, customStatus, customDetail) {
+  if (stateName === "done") {
+    return {
+      status: customStatus || "Загрузка успешна",
+      detail: customDetail || "Файл готов к сохранению",
+      stageIdx: 3
+    };
+  }
+  if (stateName === "error") {
+    return {
+      status: customStatus || "Ошибка загрузки",
+      detail: customDetail || "Не удалось получить видео с TikTok",
+      stageIdx: 0
+    };
+  }
+  if (stateName === "idle") {
+    return {
+      status: customStatus || "Готов к скачиванию",
+      detail: customDetail || "Ожидание ссылки TikTok",
+      stageIdx: 0
+    };
+  }
+
+  let matched = GS_CFG.DOWNLOAD_STAGES[GS_CFG.DOWNLOAD_STAGES.length - 1];
+  let stageIdx = 2;
+  for (let i = 0; i < GS_CFG.DOWNLOAD_STAGES.length; i++) {
+    if (pct <= GS_CFG.DOWNLOAD_STAGES[i].until) {
+      matched = GS_CFG.DOWNLOAD_STAGES[i];
+      stageIdx = Math.min(2, i);
+      break;
+    }
+  }
+  return {
+    status: customStatus || matched.status,
+    detail: customDetail || matched.detail,
+    stageIdx
+  };
+}
+
+function applyVisualProgress(pct, stateName, customStatus, customDetail) {
+  const safePct = Math.max(0, Math.min(100, Math.round(pct)));
+  state.visualPct = safePct;
+
   if (els.progressCard) {
     els.progressCard.dataset.state = stateName;
     els.progressCard.style.setProperty("--p", String(safePct));
   }
-  if (els.statusText && statusLabel) els.statusText.textContent = statusLabel;
+
+  const meta = resolveStageMeta(safePct, stateName, customStatus, customDetail);
+  if (els.statusText) els.statusText.textContent = meta.status;
+  if (els.detailStepText) els.detailStepText.textContent = meta.detail;
   if (els.progressPercent) els.progressPercent.textContent = `${safePct}%`;
   if (els.orbText) els.orbText.textContent = `${safePct}%`;
   if (els.barBig) els.barBig.textContent = `${safePct}%`;
@@ -389,15 +448,36 @@ function setProgressUI(pct, statusLabel, stateName = "running") {
   syncEqualizerLoop(stateName === "running", stateName === "done");
 
   const stageItems = els.stages ? Array.from(els.stages.querySelectorAll(".stage")) : [];
-  let activeIdx = 0;
-  if (safePct >= 100 || stateName === "done") activeIdx = 3;
-  else if (safePct >= 80) activeIdx = 2;
-  else if (safePct >= 15) activeIdx = 1;
-
   stageItems.forEach((li, idx) => {
-    li.classList.toggle("done", stateName === "done" ? true : idx < activeIdx);
-    li.classList.toggle("active", stateName !== "done" && idx === activeIdx);
+    li.classList.toggle("done", stateName === "done" ? true : idx < meta.stageIdx);
+    li.classList.toggle("active", stateName !== "done" && stateName !== "idle" && idx === meta.stageIdx);
   });
+}
+
+function setProgressUI(pct, statusLabel, stateName = "running", detailLabel = "") {
+  const safeTarget = Math.max(0, Math.min(100, Number(pct) || 0));
+  state.targetPct = safeTarget;
+
+  if (stateName !== "running") {
+    stopSmoothProgress();
+    applyVisualProgress(safeTarget, stateName, statusLabel, detailLabel);
+    return;
+  }
+
+  applyVisualProgress(Math.max(state.visualPct, Math.min(safeTarget, 6)), "running", statusLabel, detailLabel);
+
+  if (state.smoothTimer) return;
+  state.smoothTimer = setInterval(() => {
+    if (!state.isRunning) {
+      stopSmoothProgress();
+      return;
+    }
+    const ceiling = Math.min(94, Math.max(state.targetPct, state.visualPct + 2));
+    if (state.visualPct < ceiling) {
+      const step = ceiling - state.visualPct > 12 ? 3 : 1;
+      applyVisualProgress(Math.min(ceiling, state.visualPct + step), "running", statusLabel, detailLabel);
+    }
+  }, 110);
 }
 
 function burstConfetti() {
@@ -459,6 +539,7 @@ function setRunning(running) {
   if (els.pasteBtn) els.pasteBtn.disabled = state.isRunning;
   if (els.clearLinkBtn) els.clearLinkBtn.disabled = state.isRunning;
   if (!state.isRunning) {
+    stopSmoothProgress();
     stopEqualizerLoop();
   }
 }
@@ -477,7 +558,7 @@ function addHistoryRecord(item) {
     id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     title: item.title || item.url,
     url: item.url,
-    platform: item.platform,
+    platform: "TikTok",
     format: item.format,
     quality: item.quality,
     jobId: item.jobId,
@@ -516,10 +597,7 @@ function renderHistory() {
   const q = state.historyQuery.trim().toLowerCase();
   const filtered = state.history.filter((item) => {
     const byPlatform = state.historyFilter === "all" || item.platform === state.historyFilter;
-    const byQuery =
-      !q ||
-      (item.title || "").toLowerCase().includes(q) ||
-      (item.platform || "").toLowerCase().includes(q);
+    const byQuery = !q || (item.title || "").toLowerCase().includes(q);
     return byPlatform && byQuery;
   });
 
@@ -534,7 +612,7 @@ function renderHistory() {
       <li class="history-item flex items-center justify-between gap-2 surface r-md" data-id="${escapeAttr(item.id)}">
         <div class="flex col gap-1 min-w-0">
           <strong class="text-md truncate">${escapeHtml(item.title)}</strong>
-          <span class="text-xs text-muted">${escapeHtml(item.platform)} • ${item.format.toUpperCase()}${
+          <span class="text-xs text-muted">TikTok • ${item.format.toUpperCase()}${
         item.format === "mp4" ? ` (${escapeHtml(item.quality)})` : ""
       }</span>
         </div>
@@ -560,15 +638,13 @@ function pollJob(jobId, meta) {
 
       state.pollErrors = 0;
       const job = data.job || {};
-      const pct = Number(job.progress || 0);
+      const serverPct = Number(job.progress || 0);
       const isDone = job.status === "completed";
-      const label = isDone ? "Загрузка успешна" : "Загрузка...";
-      setProgressUI(pct, label, isDone ? "done" : "running");
 
       if (isDone) {
         stopPolling();
         setRunning(false);
-        setProgressUI(100, "Загрузка успешна", "done");
+        setProgressUI(100, "Загрузка успешна", "done", "Файл отправлен на скачивание");
         haptic([20, 40, 25]);
         burstConfetti();
         showToast("Загрузка успешна", "ok");
@@ -581,7 +657,7 @@ function pollJob(jobId, meta) {
         addHistoryRecord({
           title: finalName,
           url: meta.url,
-          platform: meta.platformLabel,
+          platform: "TikTok",
           format: meta.format,
           quality: meta.quality,
           jobId
@@ -591,15 +667,18 @@ function pollJob(jobId, meta) {
       } else if (job.status === "failed") {
         stopPolling();
         setRunning(false);
-        setProgressUI(0, "Ошибка загрузки", "error");
+        setProgressUI(0, "Ошибка загрузки", "error", "Проверь ссылку TikTok и попробуй снова");
         showToast("Ошибка загрузки", "err");
+      } else {
+        const guidedPct = Math.max(state.targetPct, Math.min(92, serverPct > 0 ? serverPct : state.targetPct + 9));
+        setProgressUI(guidedPct, "", "running", "");
       }
     } catch {
       state.pollErrors += 1;
       if (state.pollErrors >= GS_CFG.MAX_POLL_ERRORS) {
         stopPolling();
         setRunning(false);
-        setProgressUI(0, "Ошибка загрузки", "error");
+        setProgressUI(0, "Ошибка загрузки", "error", "Связь прервалась, попробуй ещё раз");
         showToast("Ошибка загрузки", "err");
       }
     }
@@ -610,19 +689,20 @@ async function startDownload() {
   if (state.isRunning) return;
   const rawUrl = (els.urlInput?.value || "").trim();
   if (!rawUrl) {
-    showToast("Вставь ссылку на TikTok или YouTube", "err");
+    showToast("Вставь ссылку на TikTok", "err");
     els.urlInput?.focus();
     return;
   }
 
   const plat = detectPlatform(rawUrl);
   if (!plat) {
-    showToast("Только ссылки TikTok и YouTube", "err");
+    showToast("Поддерживаются только ссылки TikTok", "err");
     return;
   }
 
+  state.visualPct = 0;
   setRunning(true);
-  setProgressUI(8, "Загрузка...", "running");
+  setProgressUI(18, "Подключение...", "running", "Подключение к потоку TikTok");
   haptic(15);
 
   const endpoint = state.format === "mp3" ? "/prepare/mp3" : "/prepare/mp4";
@@ -640,15 +720,16 @@ async function startDownload() {
       throw new Error(payload.error || "Ошибка загрузки");
     }
 
+    setProgressUI(42, "Получение медиа...", "running", "Чтение потока TikTok");
     pollJob(payload.jobId, {
       url: rawUrl,
-      platformLabel: plat.label,
+      platformLabel: "TikTok",
       format: state.format,
       quality: state.quality
     });
   } catch {
     setRunning(false);
-    setProgressUI(0, "Ошибка загрузки", "error");
+    setProgressUI(0, "Ошибка загрузки", "error", "Не удалось запустить скачивание");
     showToast("Ошибка загрузки", "err");
   }
 }
@@ -677,7 +758,7 @@ function switchTab(tabName) {
     if (next === "settings") els.screenTitle.textContent = "Настройки";
   }
   if (els.screenSubtitle) {
-    if (next === "download") els.screenSubtitle.textContent = "TikTok & YouTube";
+    if (next === "download") els.screenSubtitle.textContent = "TikTok Downloader";
     if (next === "history") els.screenSubtitle.textContent = "Сохранённые файлы";
     if (next === "settings") els.screenSubtitle.textContent = "Внешний вид и эффекты";
   }
@@ -722,16 +803,34 @@ function applySettings() {
   saveSettings();
 }
 
-function finishSplash() {
-  if (els.splashBar) els.splashBar.style.width = "100%";
-  if (els.splashPct) els.splashPct.textContent = "100%";
-  if (els.splashStatus) els.splashStatus.textContent = "Готово";
-  if (els.splashScreen) {
-    els.splashScreen.classList.add("done");
-    setTimeout(() => {
-      if (els.splashScreen) els.splashScreen.style.display = "none";
-    }, 240);
+function runSplashSequence() {
+  const steps = GS_CFG.SPLASH_STEPS;
+  const stepInterval = Math.max(320, Math.floor(GS_CFG.SPLASH_MIN_MS / steps.length));
+  let idx = 0;
+
+  function applySplashStep(item) {
+    if (els.splashBar) els.splashBar.style.width = `${item.pct}%`;
+    if (els.splashPct) els.splashPct.textContent = `${item.pct}%`;
+    if (els.splashStatus) els.splashStatus.textContent = item.status;
+    if (els.splashStep) els.splashStep.textContent = item.step;
   }
+
+  applySplashStep(steps[0]);
+
+  const timer = setInterval(() => {
+    idx += 1;
+    if (idx < steps.length) {
+      applySplashStep(steps[idx]);
+    } else {
+      clearInterval(timer);
+      if (els.splashScreen) {
+        els.splashScreen.classList.add("done");
+        setTimeout(() => {
+          if (els.splashScreen) els.splashScreen.style.display = "none";
+        }, 360);
+      }
+    }
+  }, stepInterval);
 }
 
 function bindEvents() {
@@ -756,7 +855,7 @@ function bindEvents() {
   els.clearLinkBtn?.addEventListener("click", () => {
     if (els.urlInput) els.urlInput.value = "";
     updateLinkStatus();
-    setProgressUI(0, "Готов к скачиванию", "idle");
+    setProgressUI(0, "Готов к скачиванию", "idle", "Ожидание ссылки TikTok");
     haptic(8);
   });
 
@@ -890,18 +989,10 @@ document.addEventListener("DOMContentLoaded", () => {
   applySettings();
   setFormat("mp4");
   setQuality("best");
-  setProgressUI(0, "Готов к скачиванию", "idle");
+  setProgressUI(0, "Готов к скачиванию", "idle", "Ожидание ссылки TikTok");
   updateLinkStatus();
   renderHistory();
   switchTab("download");
   bindEvents();
-
-  if (els.splashBar) els.splashBar.style.width = "70%";
-  if (els.splashPct) els.splashPct.textContent = "70%";
-
-  fetchWithTimeout(`${GS_CFG.API_BASE}/health`)
-    .catch(() => {})
-    .finally(() => setTimeout(finishSplash, 150));
-
-  setTimeout(finishSplash, 800);
+  runSplashSequence();
 });
