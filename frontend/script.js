@@ -1,10 +1,16 @@
 /* =========================================================
-   КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (БЫСТРОЕ СКАЧИВАНИЕ)
+   КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (ТОЛЬКО TIKTOK И YOUTUBE)
    ========================================================= */
 const GS_CFG = {
   CLOUD_ORIGIN: "https://goatsaver.onrender.com",
-  API_BASE: "https://goatsaver.onrender.com/api",
-  POLL_MS: 800,
+  API_BASE:
+    window.location.origin.startsWith("http") &&
+    !window.location.origin.includes(":5500") &&
+    !window.location.origin.includes("127.0.0.1") &&
+    !window.location.origin.includes("localhost")
+      ? "/api"
+      : "https://goatsaver.onrender.com/api",
+  POLL_MS: 750,
   REQUEST_TIMEOUT_MS: 15000,
   MAX_POLL_ERRORS: 6,
   SETTINGS_KEY: "goatsaver_settings_v1",
@@ -223,16 +229,6 @@ function syncParticlesLoop() {
   state.particleRaf = requestAnimationFrame(renderFrame);
 }
 
-function buildEqualizer() {
-  if (!els.eq) return;
-  els.eq.innerHTML = "";
-  for (let i = 0; i < GS_CFG.EQ_BAR_COUNT; i++) {
-    const bar = document.createElement("i");
-    bar.style.height = "14px";
-    els.eq.appendChild(bar);
-  }
-}
-
 function stopEqualizerLoop() {
   if (state.eqRaf) {
     cancelAnimationFrame(state.eqRaf);
@@ -367,6 +363,17 @@ function setQuality(q) {
   }
 }
 
+function buildEqualizer() {
+  if (!els.eq) return;
+  els.eq.innerHTML = "";
+  for (let i = 0; i < GS_CFG.EQ_BAR_COUNT; i++) {
+    const bar = document.createElement("i");
+    bar.style.setProperty("--d", `${(i % 5) * 0.12 + 0.45}s`);
+    bar.style.height = "14px";
+    els.eq.appendChild(bar);
+  }
+}
+
 function setProgressUI(pct, statusLabel, stateName = "running") {
   const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
   if (els.progressCard) {
@@ -456,15 +463,13 @@ function setRunning(running) {
   }
 }
 
-function launchBrowserDownload(jobId) {
+function triggerFileDownload(jobId) {
   const dlUrl = `${GS_CFG.API_BASE}/download/${encodeURIComponent(jobId)}`;
-  const a = document.createElement("a");
-  a.href = dlUrl;
-  a.rel = "noopener";
-  a.style.display = "none";
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => a.remove(), 500);
+  const iframe = document.createElement("iframe");
+  iframe.style.display = "none";
+  iframe.src = dlUrl;
+  document.body.appendChild(iframe);
+  setTimeout(() => iframe.remove(), 8000);
 }
 
 function addHistoryRecord(item) {
@@ -549,16 +554,16 @@ function pollJob(jobId, meta) {
     try {
       const resp = await fetchWithTimeout(`${GS_CFG.API_BASE}/status/${encodeURIComponent(jobId)}`);
       const data = await resp.json();
-      if (!resp.ok || !data || data.success === false) {
-        throw new Error((data && data.error) || "Ошибка статуса");
+      if (!resp.ok || !data.success) {
+        throw new Error(data.error || "Ошибка загрузки");
       }
 
       state.pollErrors = 0;
-      const job = data.job || data;
+      const job = data.job || {};
       const pct = Number(job.progress || 0);
-      const isDone = job.status === "completed" || pct >= 100;
+      const isDone = job.status === "completed";
       const label = isDone ? "Загрузка успешна" : "Загрузка...";
-      setProgressUI(isDone ? 100 : pct, label, isDone ? "done" : "running");
+      setProgressUI(pct, label, isDone ? "done" : "running");
 
       if (isDone) {
         stopPolling();
@@ -582,12 +587,12 @@ function pollJob(jobId, meta) {
           jobId
         });
 
-        launchBrowserDownload(jobId);
-      } else if (job.status === "failed" || job.status === "error") {
+        triggerFileDownload(jobId);
+      } else if (job.status === "failed") {
         stopPolling();
         setRunning(false);
         setProgressUI(0, "Ошибка загрузки", "error");
-        showToast(job.error || "Ошибка загрузки", "err");
+        showToast("Ошибка загрузки", "err");
       }
     } catch {
       state.pollErrors += 1;
@@ -595,7 +600,7 @@ function pollJob(jobId, meta) {
         stopPolling();
         setRunning(false);
         setProgressUI(0, "Ошибка загрузки", "error");
-        showToast("Сервер не отвечает, попробуй ещё раз", "err");
+        showToast("Ошибка загрузки", "err");
       }
     }
   }, GS_CFG.POLL_MS);
@@ -617,7 +622,7 @@ async function startDownload() {
   }
 
   setRunning(true);
-  setProgressUI(12, "Загрузка...", "running");
+  setProgressUI(8, "Загрузка...", "running");
   haptic(15);
 
   const endpoint = state.format === "mp3" ? "/prepare/mp3" : "/prepare/mp4";
@@ -631,8 +636,8 @@ async function startDownload() {
       })
     });
     const payload = await resp.json();
-    if (!resp.ok || !payload || payload.success === false || !payload.jobId) {
-      throw new Error((payload && payload.error) || "Ошибка запуска");
+    if (!resp.ok || !payload.success || !payload.jobId) {
+      throw new Error(payload.error || "Ошибка загрузки");
     }
 
     pollJob(payload.jobId, {
@@ -683,8 +688,7 @@ function applySettings() {
   const root = document.documentElement;
   let resolvedMode = s.mode;
   if (resolvedMode === "auto") {
-    resolvedMode =
-      window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    resolvedMode = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   }
   root.dataset.mode = resolvedMode;
   root.dataset.accent = s.accent || "violet";
@@ -706,7 +710,7 @@ function applySettings() {
   document.querySelectorAll("#loaderOpts .ld-opt").forEach((opt) => {
     opt.classList.toggle("active", opt.dataset.loader === s.loader);
   });
-  document.querySelectorAll('.set-row .switch[data-key]').forEach((sw) => {
+  document.querySelectorAll('.set-row .switch[data-key], .switch[data-key]').forEach((sw) => {
     const key = sw.dataset.key;
     const on = Boolean(s[key]);
     sw.setAttribute("aria-checked", on ? "true" : "false");
@@ -864,7 +868,7 @@ function bindEvents() {
     });
   });
 
-  document.querySelectorAll('.set-row .switch[data-key]').forEach((sw) => {
+  document.querySelectorAll('.set-row .switch[data-key], .switch[data-key]').forEach((sw) => {
     sw.addEventListener("click", () => {
       const key = sw.dataset.key;
       state.settings[key] = !state.settings[key];
