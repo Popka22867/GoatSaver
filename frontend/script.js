@@ -1,5 +1,5 @@
 /* =========================================================
-   КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (ОБЛАЧНЫЙ СЕРВЕР)
+   КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (НАСТРОЙКИ И ЭФФЕКТЫ)
    ========================================================= */
 const GS_CFG = {
   CLOUD_ORIGIN: "https://goatsaver.onrender.com",
@@ -7,7 +7,8 @@ const GS_CFG = {
   POLL_MS: 850,
   SETTINGS_KEY: "goatsaver_settings_v1",
   HISTORY_KEY: "goatsaver_history_v1",
-  MAX_HISTORY: 100
+  MAX_HISTORY: 100,
+  PARTICLE_COUNT: 26
 };
 
 const DEFAULT_SETTINGS = {
@@ -61,7 +62,9 @@ const state = {
   format: "mp4",
   quality: "best",
   isRunning: false,
-  pollTimer: null
+  pollTimer: null,
+  particles: [],
+  particleRaf: null
 };
 
 const els = {
@@ -112,6 +115,7 @@ const els = {
   clearHistoryBtn: document.getElementById("clearHistoryBtn"),
   settingsClearHistory: document.getElementById("settingsClearHistory"),
   resetSettingsBtn: document.getElementById("resetSettingsBtn"),
+  fxCanvas: document.getElementById("fxCanvas"),
   confettiCanvas: document.getElementById("confettiCanvas")
 };
 
@@ -133,6 +137,77 @@ function showToast(text, type = "info") {
     div.classList.remove("show");
     setTimeout(() => div.remove(), 250);
   }, 2500);
+}
+
+function initParticles() {
+  const w = window.innerWidth || 360;
+  const h = window.innerHeight || 640;
+  state.particles = Array.from({ length: GS_CFG.PARTICLE_COUNT }, () => ({
+    x: Math.random() * w,
+    y: Math.random() * h,
+    r: Math.random() * 2.2 + 1,
+    vx: (Math.random() - 0.5) * 0.45,
+    vy: -Math.random() * 0.55 - 0.15,
+    a: Math.random() * 0.55 + 0.2
+  }));
+}
+
+function syncParticlesLoop() {
+  const canvas = els.fxCanvas;
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const active = Boolean(state.settings.particles && state.settings.anim);
+  if (!active) {
+    if (state.particleRaf) {
+      cancelAnimationFrame(state.particleRaf);
+      state.particleRaf = null;
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    return;
+  }
+
+  if (state.particles.length === 0) initParticles();
+  if (state.particleRaf) return;
+
+  const accentHex = getComputedStyle(document.documentElement).getPropertyValue("--accent-b").trim() || "#d946ef";
+
+  function renderFrame() {
+    if (!state.settings.particles || !state.settings.anim) {
+      state.particleRaf = null;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    const w = window.innerWidth || 360;
+    const h = window.innerHeight || 640;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = accentHex;
+
+    for (const p of state.particles) {
+      p.x += p.vx;
+      p.y += p.vy;
+      if (p.y < -10) {
+        p.y = h + 10;
+        p.x = Math.random() * w;
+      }
+      if (p.x < -10) p.x = w + 10;
+      if (p.x > w + 10) p.x = -10;
+
+      ctx.globalAlpha = p.a;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    state.particleRaf = requestAnimationFrame(renderFrame);
+  }
+
+  state.particleRaf = requestAnimationFrame(renderFrame);
 }
 
 function detectPlatform(raw) {
@@ -260,7 +335,7 @@ function setProgressUI(pct, statusLabel, stateName = "running") {
 }
 
 function burstConfetti() {
-  if (!state.settings.confetti || !els.confettiCanvas) return;
+  if (!state.settings.confetti || !state.settings.anim || !els.confettiCanvas) return;
   const ctx = els.confettiCanvas.getContext("2d");
   if (!ctx) return;
 
@@ -584,6 +659,7 @@ function applySettings() {
     sw.classList.toggle("on", on);
   });
 
+  syncParticlesLoop();
   saveSettings();
 }
 
@@ -750,6 +826,7 @@ function bindEvents() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  initParticles();
   buildEqualizer();
   applySettings();
   setFormat("mp4");
