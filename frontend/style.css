@@ -1,5 +1,5 @@
 /* =========================================================
-   КОНФИГУРАЦИЯ И ТОКЕНЫ GOATSAVER (ЭКВАЛАЙЗЕР И ЭФФЕКТЫ)
+   КОНФИГУРАЦИЯ И ТОКЕНЫ GOATSAVER (ВХОД И СКАЧИВАНИЕ)
    ========================================================= */
 :root {
   --bg: #07050d;
@@ -126,7 +126,7 @@
 }
 
 /* =========================================================
-   БАЗОВАЯ РАЗМЕТКА, ЭФФЕКТЫ И ЭКВАЛАЙЗЕР
+   БАЗОВАЯ РАЗМЕТКА, ВХОД И ПРОГРЕСС
    ========================================================= */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
@@ -211,18 +211,32 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 50% 25%, #1c1038, #07050d 75%);
-  transition: opacity 0.25s ease;
+  background: radial-gradient(circle at 50% 25%, #241347, #07050d 75%);
+  transition: opacity 0.35s ease, transform 0.35s ease;
 }
-.splash-screen.done { opacity: 0; pointer-events: none; }
-.splash-box { width: min(82vw, 300px); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.splash-orbit { width: 84px; height: 84px; border-radius: 26px; padding: 3px; background: linear-gradient(135deg, var(--accent-a), var(--accent-b)); box-shadow: 0 0 32px var(--accent-glow); }
-.splash-logo { width: 100%; height: 100%; border-radius: 23px; background: #0d0819; color: #fff; display: grid; place-items: center; font-size: 26px; font-weight: 800; }
-.splash-title { font-size: 20px; font-weight: 800; color: #fff; }
-.splash-status { font-size: 13px; color: #b9aed8; }
-.splash-loader { width: 100%; height: 6px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.12); overflow: hidden; }
-.splash-bar { height: 100%; width: 0%; border-radius: var(--radius-pill); background: linear-gradient(90deg, var(--accent-a), var(--accent-b)); transition: width 0.25s ease; }
-.splash-pct { font-size: 12px; color: #9e93bd; font-weight: 700; }
+.splash-screen.done { opacity: 0; transform: scale(1.03); pointer-events: none; }
+.splash-box { width: min(84vw, 320px); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.splash-orbit {
+  position: relative;
+  width: 90px;
+  height: 90px;
+  border-radius: 28px;
+  padding: 3px;
+  background: linear-gradient(135deg, var(--accent-a), var(--accent-b));
+  box-shadow: 0 0 38px var(--accent-glow);
+  animation: splashPulse 1.8s ease-in-out infinite alternate;
+}
+@keyframes splashPulse {
+  from { box-shadow: 0 0 22px var(--accent-glow); transform: scale(0.98); }
+  to { box-shadow: 0 0 42px var(--accent-glow); transform: scale(1.03); }
+}
+.splash-logo { width: 100%; height: 100%; border-radius: 25px; background: #0d0819; color: #fff; display: grid; place-items: center; font-size: 28px; font-weight: 800; }
+.splash-title { font-size: 21px; font-weight: 800; color: #fff; letter-spacing: 0.02em; }
+.splash-status { font-size: 14px; font-weight: 700; color: #e9ddff; }
+.splash-step { font-size: 12px; color: #a79bc9; min-height: 16px; }
+.splash-loader { width: 100%; height: 7px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.splash-bar { height: 100%; width: 0%; border-radius: var(--radius-pill); background: linear-gradient(90deg, var(--accent-a), var(--accent-b)); transition: width 0.28s ease; }
+.splash-pct { font-size: 12px; color: #b9aed8; font-weight: 700; }
 
 .app-shell {
   position: relative;
@@ -240,7 +254,6 @@ html, body {
 .source-pill { padding: 6px 10px; color: var(--muted); }
 .source-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .source-pill[data-source="tiktok"] .source-dot { background: #22d3ee; }
-.source-pill[data-source="youtube"] .source-dot { background: #ef4444; }
 .source-pill[data-source="invalid"] .source-dot { background: var(--err); }
 
 .icon-btn { width: 38px; height: 38px; border-radius: 12px; color: var(--text); display: grid; place-items: center; }
@@ -252,6 +265,7 @@ html, body {
 .screen.active { display: flex; }
 
 .surface-card { padding: 15px; }
+.detail-step { min-height: 16px; }
 .text-btn { border: none; background: none; padding: 2px 4px; }
 
 .link-input-box { padding: 8px 8px 8px 12px; border-radius: 15px; }
@@ -297,7 +311,7 @@ html, body {
   stroke-linecap: round;
   stroke-dasharray: 326.7;
   stroke-dashoffset: calc(326.7 - (326.7 * var(--p, 0)) / 100);
-  transition: stroke-dashoffset 0.25s ease;
+  transition: stroke-dashoffset 0.22s ease-out;
 }
 .orb-core { position: relative; width: 82px; height: 82px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; }
 .orb-liquid {
@@ -308,7 +322,7 @@ html, body {
   height: calc(var(--p, 0) * 1%);
   background: linear-gradient(180deg, var(--accent-b), var(--accent-a));
   opacity: 0.35;
-  transition: height 0.25s ease;
+  transition: height 0.22s ease-out;
 }
 .wave { position: absolute; top: -10px; left: 0; width: 200%; height: 12px; fill: var(--accent-b); }
 .orb-text { position: relative; z-index: 1; font-size: 16px; }
@@ -317,7 +331,7 @@ html, body {
 #progressCard[data-state="done"] .orb-check { display: block; }
 
 .bar-rail { height: 12px; overflow: hidden; }
-.bar-fill { height: 100%; width: 0%; transition: width 0.25s ease; }
+.bar-fill { height: 100%; width: 0%; transition: width 0.22s ease-out; }
 
 .ld-eq {
   height: 56px;
@@ -330,26 +344,11 @@ html, body {
   height: var(--eq-min-h);
   border-radius: var(--radius-pill);
   background: linear-gradient(180deg, var(--accent-b), var(--accent-a));
-  animation: eqWave var(--d, 0.75s) ease-in-out infinite alternate;
-  animation-play-state: paused;
-  will-change: height;
-}
-#progressCard[data-state="running"] .ld-eq i {
-  animation-play-state: running;
-}
-#progressCard[data-state="done"] .ld-eq i {
-  animation-play-state: paused;
-  height: 22px;
-}
-
-@keyframes eqWave {
-  0% { height: var(--eq-min-h); opacity: 0.55; }
-  50% { height: calc((var(--eq-min-h) + var(--eq-max-h)) / 2); opacity: 0.9; }
-  100% { height: var(--eq-max-h); opacity: 1; }
+  transition: height 0.08s linear;
 }
 
 .stages { list-style: none; margin: 0; padding: 0; }
-.stage i { width: 10px; height: 10px; border-radius: 50%; background: var(--border); display: block; }
+.stage i { width: 10px; height: 10px; border-radius: 50%; background: var(--border); display: block; transition: background 0.2s, box-shadow 0.2s; }
 .stage.active { color: var(--text); font-weight: 700; }
 .stage.active i { background: var(--accent-b); box-shadow: 0 0 10px var(--accent-glow); }
 .stage.done { color: #4ade80; }
