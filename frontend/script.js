@@ -1,5 +1,5 @@
 /* =========================================================
-   КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (НАСТРОЙКИ И ЭФФЕКТЫ)
+   КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (ПОЛНЫЙ СКРИПТ)
    ========================================================= */
 const GS_CFG = {
   CLOUD_ORIGIN: "https://goatsaver.onrender.com",
@@ -8,7 +8,8 @@ const GS_CFG = {
   SETTINGS_KEY: "goatsaver_settings_v1",
   HISTORY_KEY: "goatsaver_history_v1",
   MAX_HISTORY: 100,
-  PARTICLE_COUNT: 26
+  PARTICLE_COUNT: 26,
+  EQ_BAR_COUNT: 16
 };
 
 const DEFAULT_SETTINGS = {
@@ -64,7 +65,9 @@ const state = {
   isRunning: false,
   pollTimer: null,
   particles: [],
-  particleRaf: null
+  particleRaf: null,
+  eqRaf: null,
+  eqTick: 0
 };
 
 const els = {
@@ -171,7 +174,8 @@ function syncParticlesLoop() {
   if (state.particles.length === 0) initParticles();
   if (state.particleRaf) return;
 
-  const accentHex = getComputedStyle(document.documentElement).getPropertyValue("--accent-b").trim() || "#d946ef";
+  const accentHex =
+    getComputedStyle(document.documentElement).getPropertyValue("--accent-b").trim() || "#d946ef";
 
   function renderFrame() {
     if (!state.settings.particles || !state.settings.anim) {
@@ -208,6 +212,59 @@ function syncParticlesLoop() {
   }
 
   state.particleRaf = requestAnimationFrame(renderFrame);
+}
+
+function buildEqualizer() {
+  if (!els.eq) return;
+  els.eq.innerHTML = "";
+  for (let i = 0; i < GS_CFG.EQ_BAR_COUNT; i++) {
+    const bar = document.createElement("i");
+    bar.style.height = "14px";
+    els.eq.appendChild(bar);
+  }
+}
+
+function stopEqualizerLoop() {
+  if (state.eqRaf) {
+    cancelAnimationFrame(state.eqRaf);
+    state.eqRaf = null;
+  }
+}
+
+function syncEqualizerLoop(isRunning, isDone) {
+  const bars = els.eq ? Array.from(els.eq.querySelectorAll("i")) : [];
+  if (bars.length === 0) return;
+
+  if (!isRunning || !state.settings.anim) {
+    stopEqualizerLoop();
+    const restHeight = isDone ? 26 : 12;
+    bars.forEach((b) => {
+      b.style.height = `${restHeight}px`;
+      b.style.opacity = isDone ? "1" : "0.55";
+    });
+    return;
+  }
+
+  if (state.eqRaf) return;
+
+  function stepEq() {
+    if (!state.isRunning || !state.settings.anim) {
+      state.eqRaf = null;
+      return;
+    }
+    state.eqTick += 0.16;
+    bars.forEach((b, idx) => {
+      const waveA = Math.sin(state.eqTick * 1.45 + idx * 0.65);
+      const waveB = Math.cos(state.eqTick * 0.85 - idx * 0.42);
+      const norm = (waveA * 0.65 + waveB * 0.35 + 1) * 0.5;
+      const hPx = Math.round(10 + norm * 38);
+      b.style.height = `${hPx}px`;
+      b.style.opacity = String((0.55 + norm * 0.45).toFixed(2));
+    });
+    state.eqRaf = requestAnimationFrame(stepEq);
+  }
+
+  state.eqRaf = requestAnimationFrame(stepEq);
 }
 
 function detectPlatform(raw) {
@@ -301,15 +358,6 @@ function setQuality(q) {
   }
 }
 
-function buildEqualizer() {
-  if (!els.eq || els.eq.children.length > 0) return;
-  for (let i = 0; i < 16; i++) {
-    const bar = document.createElement("i");
-    bar.style.setProperty("--d", `${(i % 5) * 0.12 + 0.45}s`);
-    els.eq.appendChild(bar);
-  }
-}
-
 function setProgressUI(pct, statusLabel, stateName = "running") {
   const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
   if (els.progressCard) {
@@ -321,6 +369,8 @@ function setProgressUI(pct, statusLabel, stateName = "running") {
   if (els.orbText) els.orbText.textContent = `${safePct}%`;
   if (els.barBig) els.barBig.textContent = `${safePct}%`;
   if (els.progressBar) els.progressBar.style.width = `${safePct}%`;
+
+  syncEqualizerLoop(stateName === "running", stateName === "done");
 
   const stageItems = els.stages ? Array.from(els.stages.querySelectorAll(".stage")) : [];
   let activeIdx = 0;
@@ -391,6 +441,9 @@ function setRunning(running) {
   if (els.urlInput) els.urlInput.disabled = state.isRunning;
   if (els.pasteBtn) els.pasteBtn.disabled = state.isRunning;
   if (els.clearLinkBtn) els.clearLinkBtn.disabled = state.isRunning;
+  if (!state.isRunning) {
+    stopEqualizerLoop();
+  }
 }
 
 async function triggerFileDownload(jobId, fileName) {
@@ -630,7 +683,8 @@ function applySettings() {
   const root = document.documentElement;
   let resolvedMode = s.mode;
   if (resolvedMode === "auto") {
-    resolvedMode = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    resolvedMode =
+      window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   }
   root.dataset.mode = resolvedMode;
   root.dataset.accent = s.accent || "violet";
@@ -660,6 +714,7 @@ function applySettings() {
   });
 
   syncParticlesLoop();
+  syncEqualizerLoop(state.isRunning, els.progressCard?.dataset.state === "done");
   saveSettings();
 }
 
