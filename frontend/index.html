@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ru" data-mode="dark" data-accent="violet" data-glass="on" data-anim="on" data-bg-live="on" data-particles="on">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#07050d" id="metaTheme" />
+  <title>GoatSaver</title>
+  <script>
+    try {
+      var s = JSON.parse(localStorage.getItem("goatsaver_settings_v1") || "{}");
+      var r = document.documentElement;
+      var m = s.mode || "dark";
+      if (m === "auto") {
+        m = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      }
+      r.dataset.mode = m;
+      r.dataset.accent = s.accent || "violet";
+      r.dataset.glass = s.glass === false ? "off" : "on";
+      r.dataset.anim = s.anim === false ? "off" : "on";
+      r.dataset.bgLive = s.bgLive === false ? "off" : "on";
+      r.dataset.particles = s.particles === false ? "off" : "on";
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></symbol>
+      <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/></symbol>
+      <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-paste" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h2"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></symbol>
+      <symbol id="i-tiktok" viewBox="0 0 24 24"><path d="M14 3v11.5a3.5 3.5 0 11-3.5-3.5M14 3c.4 2.6 2.1 4.2 5 4.4"/></symbol>
+      <symbol id="i-youtube" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9.2v5.6l5-2.8z" fill="currentColor"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
+      <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="7" r="1.4"/><circle cx="17" cy="5" r="1"/><circle cx="12" cy="13" r="2"/><circle cx="19" cy="17" r="1.4"/><circle cx="5" cy="19" r="1"/></symbol>
+      <symbol id="i-party" viewBox="0 0 24 24"><path d="M4 20l5-14 9 9z"/><path d="M14 4v2M19 8h2M17 3l1 1"/></symbol>
+      <symbol id="i-vibrate" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="18" rx="2"/><path d="M4 8v8M20 8v8"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+      <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+  <canvas id="fxCanvas" aria-hidden="true"></canvas>
+  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+  <div id="toastBox" class="toast-box" aria-live="polite"></div>
+
+  <div id="splashScreen" class="splash-screen" aria-live="polite">
+    <div class="splash-box">
+      <div class="splash-orbit">
+        <div class="splash-logo">GS</div>
+      </div>
+      <div class="splash-title" id="splashTitle">GoatSaver</div>
+      <div id="splashStatus" class="splash-status">Загрузка...</div>
+      <div class="splash-loader"><div id="splashBar" class="splash-bar"></div></div>
+      <div id="splashPct" class="splash-pct">0%</div>
+    </div>
+  </div>
+
+  <div class="app-shell flex col gap-3">
+    <header class="app-bar flex items-center justify-between gap-2 surface r-xl">
+      <div class="flex items-center gap-2 min-w-0">
+        <button type="button" class="app-logo grad-accent font-extrabold shrink-0 pointer" id="appLogo" aria-label="GoatSaver">GS</button>
+        <div class="app-titles min-w-0">
+          <h1 id="screenTitle" class="font-extrabold truncate">GoatSaver</h1>
+          <span id="screenSubtitle" class="text-sm text-muted truncate">TikTok &amp; YouTube</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="source-pill inline-flex items-center gap-1 r-pill text-sm font-bold" id="sourcePill">
+          <span class="source-dot" id="sourceDot"></span>
+          <span id="sourceText">Нет ссылки</span>
+        </div>
+        <button type="button" class="icon-btn surface-2 pointer" id="themeBtn" aria-label="Сменить тему">
+          <svg class="ic ic-sun"><use href="#i-sun"/></svg>
+          <svg class="ic ic-moon"><use href="#i-moon"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="screens flex-1">
+      <section id="tab-download" class="screen active flex col gap-3" aria-label="Загрузка">
+        <div class="surface-card surface r-xl flex col gap-3" id="linkCard">
+          <div class="flex items-center justify-between gap-2">
+            <span class="card-label text-sm font-bold text-muted uppercase tracking-wide">Ссылка на медиа</span>
+            <button type="button" id="clearLinkBtn" class="text-btn text-sm font-bold text-accent pointer">Очистить</button>
+          </div>
+
+          <div class="link-input-box flex items-center gap-2 surface-2 r-md" id="linkBox">
+            <span class="lead-ic flex text-muted"><svg class="ic"><use id="leadUse" href="#i-link"/></svg></span>
+            <input id="urlInput" class="flex-1 min-w-0 text-base" type="url" placeholder="Вставь ссылку на TikTok или YouTube..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+            <button type="button" id="pasteBtn" class="paste-chip inline-flex items-center gap-1 surface r-sm text-sm font-bold shrink-0 pointer">
+              <svg class="ic"><use href="#i-paste"/></svg><span>Вставить</span>
+            </button>
+          </div>
+
+          <div class="collapsible is-off" id="linkHintWrap">
+            <div class="collapsible-in">
+              <div class="link-hint flex items-center gap-2 surface-2 r-sm text-sm font-bold" id="linkHint">
+                <svg class="ic"><use id="hintUse" href="#i-check"/></svg>
+                <span id="hintText"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="surface-card surface r-xl flex col gap-3">
+          <div class="flex col gap-2">
+            <span class="card-label text-sm font-bold text-muted uppercase tracking-wide">Формат файла</span>
+            <div class="mode-switch grid grid-2 items-stretch gap-2 surface-2 r-md" id="modeSwitch" data-v="mp4" role="tablist">
+              <button type="button" class="mode-btn active flex items-center gap-2 text-left w-full min-w-0 r-sm pointer" data-format="mp4">
+                <span class="mode-ic inline-flex shrink-0"><svg class="ic"><use href="#i-video"/></svg></span>
+                <span class="flex col min-w-0">
+                  <span class="mode-title text-md font-bold">MP4 Видео</span>
+                  <span class="mode-desc text-xs text-muted">Ролик со звуком</span>
+                </span>
+              </button>
+              <button type="button" class="mode-btn flex items-center gap-2 text-left w-full min-w-0 r-sm pointer" data-format="mp3">
+                <span class="mode-ic inline-flex shrink-0"><svg class="ic"><use href="#i-music"/></svg></span>
+                <span class="flex col min-w-0">
+                  <span class="mode-title text-md font-bold">MP3 Аудио</span>
+                  <span class="mode-desc text-xs text-muted">Только звук</span>
+                </span>
+              </button>
+            </div>
+            <select id="formatSelect" class="visually-hidden" tabindex="-1" aria-hidden="true">
+              <option value="mp4" selected>mp4</option>
+              <option value="mp3">mp3</option>
+            </select>
+          </div>
+
+          <div class="collapsible" id="qualityBlock">
+            <div class="collapsible-in">
+              <div class="flex col gap-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="card-label text-sm font-bold text-muted uppercase tracking-wide">Качество видео (YouTube)</span>
+                  <span class="text-sm text-muted" id="qualityHint">Автовыбор лучшего</span>
+                </div>
+                <div class="quality-grid grid grid-4 gap-2" id="qualityGrid">
+                  <button type="button" class="quality-chip active surface-2 r-sm text-sm font-bold pointer" data-quality="best">Макс</button>
+                  <button type="button" class="quality-chip surface-2 r-sm text-sm font-bold pointer" data-quality="1080">1080p</button>
+                  <button type="button" class="quality-chip surface-2 r-sm text-sm font-bold pointer" data-quality="720">720p</button>
+                  <button type="button" class="quality-chip surface-2 r-sm text-sm font-bold pointer" data-quality="480">480p</button>
+                </div>
+                <select id="qualitySelect" class="visually-hidden" tabindex="-1" aria-hidden="true">
+                  <option value="best" selected>best</option>
+                  <option value="1080">1080</option>
+                  <option value="720">720</option>
+                  <option value="480">480</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="surface-card surface r-xl flex col gap-3" id="progressCard" data-state="idle" data-loader="orb" style="--p:0">
+          <div class="flex items-center justify-between text-md font-bold">
+            <span id="statusText">Готов к скачиванию</span>
+            <span id="progressPercent" class="text-accent">0%</span>
+          </div>
+
+          <div class="loader-stage flex items-center justify-center">
+            <div class="ld ld-orb items-center justify-center">
+              <svg class="orb-ring" viewBox="0 0 120 120" aria-hidden="true">
+                <defs>
+                  <linearGradient id="orbGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" style="stop-color:var(--accent-a)"/>
+                    <stop offset="1" style="stop-color:var(--accent-b)"/>
+                  </linearGradient>
+                </defs>
+                <circle class="orb-track" cx="60" cy="60" r="52"/>
+                <circle class="orb-arc" cx="60" cy="60" r="52"/>
+              </svg>
+              <div class="orb-core surface-2">
+                <div class="orb-liquid">
+                  <svg class="wave w1" viewBox="0 0 240 12" preserveAspectRatio="none"><path d="M0 6 Q30 0 60 6 T120 6 T180 6 T240 6 V12 H0z"/></svg>
+                  <svg class="wave w2" viewBox="0 0 240 12" preserveAspectRatio="none"><path d="M0 6 Q30 12 60 6 T120 6 T180 6 T240 6 V12 H0z"/></svg>
+                </div>
+                <b class="orb-text font-extrabold" id="orbText">0%</b>
+                <svg class="orb-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+              </div>
+            </div>
+
+            <div class="ld ld-bar w-full col gap-2">
+              <b class="bar-big font-extrabold text-xl text-center" id="barBig">0%</b>
+              <div class="bar-rail surface-2 r-pill w-full"><div id="progressBar" class="bar-fill grad-accent r-pill"></div></div>
+            </div>
+
+            <div class="ld ld-eq gap-1 items-center" id="eq" aria-hidden="true"></div>
+          </div>
+
+          <ol class="stages grid grid-4 gap-1" id="stages">
+            <li class="stage flex col items-center gap-1 text-xs text-muted"><i></i><span>Связь</span></li>
+            <li class="stage flex col items-center gap-1 text-xs text-muted"><i></i><span>Загрузка</span></li>
+            <li class="stage flex col items-center gap-1 text-xs text-muted"><i></i><span>Обработка</span></li>
+            <li class="stage flex col items-center gap-1 text-xs text-muted"><i></i><span>Готово</span></li>
+          </ol>
+          <div class="text-sm text-muted text-center">Папка сохранения: Download</div>
+        </div>
+      </section>
+
+      <section id="tab-history" class="screen flex col gap-3" aria-label="История загрузок">
+        <div class="grid grid-3 gap-2">
+          <div class="stat surface r-md text-center"><b id="statTotal" class="font-extrabold">0</b><span class="text-xs text-muted">Всего</span></div>
+          <div class="stat surface r-md text-center"><b id="statMp4" class="font-extrabold">0</b><span class="text-xs text-muted">Видео</span></div>
+          <div class="stat surface r-md text-center"><b id="statMp3" class="font-extrabold">0</b><span class="text-xs text-muted">Аудио</span></div>
+        </div>
+
+        <div class="flex gap-2">
+          <input id="historySearch" type="search" class="history-search surface r-md flex-1 min-w-0 text-md" placeholder="Поиск по названию или платформе..." />
+          <button type="button" id="clearHistoryBtn" class="danger-chip r-md text-sm font-bold pointer">Очистить</button>
+        </div>
+
+        <div class="flex gap-2 wrap" id="filterRow">
+          <button type="button" class="filter-chip active surface r-pill text-sm font-bold pointer" data-filter="all">Все</button>
+          <button type="button" class="filter-chip surface r-pill text-sm font-bold pointer" data-filter="TikTok">TikTok</button>
+          <button type="button" class="filter-chip surface r-pill text-sm font-bold pointer" data-filter="YouTube">YouTube</button>
+        </div>
+
+        <ul id="historyList" class="history-list flex col gap-2"></ul>
+      </section>
+
+      <section id="tab-settings" class="screen flex col gap-3" aria-label="Настройки">
+        <div class="surface-card surface r-xl flex col gap-3">
+          <span class="card-label text-sm font-bold text-muted uppercase tracking-wide">Тема</span>
+          <div class="grid grid-2 gap-2" id="modeTiles">
+            <button type="button" class="tile flex items-center gap-2 surface-2 r-md text-sm font-bold pointer" data-set-mode="dark"><span class="tile-prev pv-dark shrink-0"></span><span class="truncate">Тёмная</span></button>
+            <button type="button" class="tile flex items-center gap-2 surface-2 r-md text-sm font-bold pointer" data-set-mode="amoled"><span class="tile-prev pv-amoled shrink-0"></span><span class="truncate">AMOLED</span></button>
+            <button type="button" class="tile flex items-center gap-2 surface-2 r-md text-sm font-bold pointer" data-set-mode="light"><span class="tile-prev pv-light shrink-0"></span><span class="truncate">Светлая</span></button>
+            <button type="button" class="tile flex items-center gap-2 surface-2 r-md text-sm font-bold pointer" data-set-mode="auto"><span class="tile-prev pv-auto shrink-0"></span><span class="truncate">Как в системе</span></button>
+          </div>
+
+          <span class="card-label text-sm font-bold text-muted uppercase tracking-wide">Акцентный цвет</span>
+          <div class="flex gap-2" id="accentSwatches">
+            <button type="button" class="swatch pointer" data-accent="violet" aria-label="Фиолетовый"></button>
+            <button type="button" class="swatch pointer" data-accent="ocean" aria-label="Океан"></button>
+            <button type="button" class="swatch pointer" data-accent="sunset" aria-label="Закат"></button>
+            <button type="button" class="swatch pointer" data-accent="mint" aria-label="Мята"></button>
+            <button type="button" class="swatch pointer" data-accent="gold" aria-label="Золото"></button>
+          </div>
+        </div>
+
+        <div class="surface-card surface r-xl flex col gap-3">
+          <span class="card-label text-sm font-bold text-muted uppercase tracking-wide">Индикатор загрузки</span>
+          <div class="grid grid-3 gap-2" id="loaderOpts">
+            <button type="button" class="ld-opt flex col items-center gap-1 surface-2 r-md text-sm font-bold pointer" data-loader="orb"><span class="mini mini-orb"></span><span>Шар</span></button>
+            <button type="button" class="ld-opt flex col items-center gap-1 surface-2 r-md text-sm font-bold pointer" data-loader="bar"><span class="mini mini-bar r-pill"><i></i></span><span>Полоса</span></button>
+            <button type="button" class="ld-opt flex col items-center gap-1 surface-2 r-md text-sm font-bold pointer" data-loader="eq"><span class="mini mini-eq"><i></i><i></i><i></i><i></i><i></i></span><span>Эквалайзер</span></button>
+          </div>
+        </div>
+
+        <div class="surface-card surface r-xl flex col gap-3">
+          <span class="card-label text-sm font-bold text-muted uppercase tracking-wide">Эффекты</span>
+          <div class="flex items-center gap-2 py-2"><span class="set-ico flex text-accent"><svg class="ic"><use href="#i-spark"/></svg></span><div class="flex col flex-1 min-w-0"><b class="text-md">Живой фон</b><small class="text-xs text-muted">Плавающие световые пятна</small></div><button type="button" class="switch r-pill shrink-0 pointer" role="switch" data-key="bgLive" aria-checked="true"></button></div>
+          <div class="flex items-center gap-2 py-2"><span class="set-ico flex text-accent"><svg class="ic"><use href="#i-dots"/></svg></span><div class="flex col flex-1 min-w-0"><b class="text-md">Частицы</b><small class="text-xs text-muted">Светлячки на фоне</small></div><button type="button" class="switch r-pill shrink-0 pointer" role="switch" data-key="particles" aria-checked="true"></button></div>
+          <div class="flex items-center gap-2 py-2"><span class="set-ico flex text-accent"><svg class="ic"><use href="#i-party"/></svg></span><div class="flex col flex-1 min-w-0"><b class="text-md">Конфетти</b><small class="text-xs text-muted">Салют после загрузки</small></div><button type="button" class="switch r-pill shrink-0 pointer" role="switch" data-key="confetti" aria-checked="true"></button></div>
+          <div class="flex items-center gap-2 py-2"><span class="set-ico flex text-accent"><svg class="ic"><use href="#i-vibrate"/></svg></span><div class="flex col flex-1 min-w-0"><b class="text-md">Вибрация</b><small class="text-xs text-muted">Отклик на нажатия и финиш</small></div><button type="button" class="switch r-pill shrink-0 pointer" role="switch" data-key="haptics" aria-checked="true"></button></div>
+          <div class="flex items-center gap-2 py-2"><span class="set-ico flex text-accent"><svg class="ic"><use href="#i-layers"/></svg></span><div class="flex col flex-1 min-w-0"><b class="text-md">Матовое стекло</b><small class="text-xs text-muted">Размытие под панелями</small></div><button type="button" class="switch r-pill shrink-0 pointer" role="switch" data-key="glass" aria-checked="true"></button></div>
+          <div class="flex items-center gap-2 py-2"><span class="set-ico flex text-accent"><svg class="ic"><use href="#i-zap"/></svg></span><div class="flex col flex-1 min-w-0"><b class="text-md">Анимации</b><small class="text-xs text-muted">Выключи, если телефон тормозит</small></div><button type="button" class="switch r-pill shrink-0 pointer" role="switch" data-key="anim" aria-checked="true"></button></div>
+        </div>
+
+        <div class="surface-card surface r-xl flex col gap-3">
+          <span class="card-label text-sm font-bold text-muted uppercase tracking-wide">Данные</span>
+          <div class="flex gap-2 wrap">
+            <button type="button" class="danger-chip r-md text-sm font-bold pointer" id="settingsClearHistory">Очистить историю</button>
+            <button type="button" class="item-btn surface-2 r-md text-sm font-bold pointer" id="resetSettingsBtn">Сбросить настройки</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="actionDock" class="action-dock">
+      <button type="button" id="downloadBtn" class="primary-cta grad-accent flex items-center justify-center gap-2 w-full font-extrabold pointer">
+        <svg class="ic cta-ico"><use href="#i-download"/></svg>
+        <span class="cta-spin"></span>
+        <span id="downloadBtnLabel">Скачать</span>
+      </button>
+    </div>
+
+    <nav class="bottom-nav surface r-xl grid grid-3" id="bottomNav" aria-label="Навигация" style="--tab-i:0">
+      <button type="button" class="nav-item active flex col items-center justify-center gap-1 r-md text-xs font-bold pointer" data-tab="download">
+        <svg class="ic"><use href="#i-download"/></svg>
+        <span>Загрузка</span>
+      </button>
+      <button type="button" class="nav-item flex col items-center justify-center gap-1 r-md text-xs font-bold pointer" data-tab="history">
+        <svg class="ic"><use href="#i-history"/></svg>
+        <span>История</span>
+        <span id="historyBadge" class="nav-badge r-pill">0</span>
+      </button>
+      <button type="button" class="nav-item flex col items-center justify-center gap-1 r-md text-xs font-bold pointer" data-tab="settings">
+        <svg class="ic"><use href="#i-settings"/></svg>
+        <span>Настройки</span>
+      </button>
+    </nav>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
