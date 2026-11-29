@@ -1,5 +1,5 @@
 /* =========================================================
-   КОНФИГУРАЦИЯ И ТОКЕНЫ GOATSAVER (ЭФФЕКТЫ И ТЕМЫ)
+   КОНФИГУРАЦИЯ И ТОКЕНЫ GOATSAVER (ЭКВАЛАЙЗЕР И ЭФФЕКТЫ)
    ========================================================= */
 :root {
   --bg: #07050d;
@@ -14,6 +14,11 @@
   --accent-glow: rgba(155, 92, 255, 0.35);
   --ok: #22c55e;
   --err: #ef4444;
+
+  --eq-bars: 16;
+  --eq-min-h: 10px;
+  --eq-max-h: 48px;
+  --eq-width: 5px;
 
   --radius-xl: 20px;
   --radius-md: 14px;
@@ -121,7 +126,7 @@
 }
 
 /* =========================================================
-   БАЗОВАЯ РАЗМЕТКА И ЖИВЫЕ ЭФФЕКТЫ
+   БАЗОВАЯ РАЗМЕТКА, ЭФФЕКТЫ И ЭКВАЛАЙЗЕР
    ========================================================= */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
@@ -278,9 +283,9 @@ html, body {
 
 .loader-stage { min-height: 112px; padding: 6px 0; }
 .ld { display: none; }
-.progress-card[data-loader="orb"] .ld-orb { display: flex; }
-.progress-card[data-loader="bar"] .ld-bar { display: flex; }
-.progress-card[data-loader="eq"] .ld-eq { display: flex; }
+#progressCard[data-loader="orb"] .ld-orb { display: flex; }
+#progressCard[data-loader="bar"] .ld-bar { display: flex; }
+#progressCard[data-loader="eq"] .ld-eq { display: flex; }
 
 .ld-orb { position: relative; width: 104px; height: 104px; }
 .orb-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
@@ -308,15 +313,40 @@ html, body {
 .wave { position: absolute; top: -10px; left: 0; width: 200%; height: 12px; fill: var(--accent-b); }
 .orb-text { position: relative; z-index: 1; font-size: 16px; }
 .orb-check { display: none; position: relative; z-index: 1; width: 28px; height: 28px; stroke: #4ade80; stroke-width: 3; fill: none; }
-.progress-card[data-state="done"] .orb-text { display: none; }
-.progress-card[data-state="done"] .orb-check { display: block; }
+#progressCard[data-state="done"] .orb-text { display: none; }
+#progressCard[data-state="done"] .orb-check { display: block; }
 
 .bar-rail { height: 12px; overflow: hidden; }
 .bar-fill { height: 100%; width: 0%; transition: width 0.25s ease; }
 
-.ld-eq { height: 54px; }
-.ld-eq i { display: block; width: 5px; height: 16px; border-radius: var(--radius-pill); background: linear-gradient(180deg, var(--accent-b), var(--accent-a)); animation: eqPulse var(--d, 0.7s) ease-in-out infinite alternate; }
-@keyframes eqPulse { from { height: 10px; opacity: 0.5; } to { height: 46px; opacity: 1; } }
+.ld-eq {
+  height: 56px;
+  align-items: center;
+  justify-content: center;
+}
+.ld-eq i {
+  display: block;
+  width: var(--eq-width);
+  height: var(--eq-min-h);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--accent-b), var(--accent-a));
+  animation: eqWave var(--d, 0.75s) ease-in-out infinite alternate;
+  animation-play-state: paused;
+  will-change: height;
+}
+#progressCard[data-state="running"] .ld-eq i {
+  animation-play-state: running;
+}
+#progressCard[data-state="done"] .ld-eq i {
+  animation-play-state: paused;
+  height: 22px;
+}
+
+@keyframes eqWave {
+  0% { height: var(--eq-min-h); opacity: 0.55; }
+  50% { height: calc((var(--eq-min-h) + var(--eq-max-h)) / 2); opacity: 0.9; }
+  100% { height: var(--eq-max-h); opacity: 1; }
+}
 
 .stages { list-style: none; margin: 0; padding: 0; }
 .stage i { width: 10px; height: 10px; border-radius: 50%; background: var(--border); display: block; }
