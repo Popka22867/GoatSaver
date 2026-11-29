@@ -1,13 +1,10 @@
 /* =========================================================
-   КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (ТОЛЬКО TIKTOK И YOUTUBE)
+   КОНФИГУРАЦИЯ ФРОНТЕНДА GOATSAVER (ОБЛАЧНЫЙ СЕРВЕР)
    ========================================================= */
 const GS_CFG = {
-  API_BASE:
-    window.location.origin.startsWith("http") &&
-    !window.location.origin.includes(":5500")
-      ? "/api"
-      : "http://127.0.0.1:3000/api",
-  POLL_MS: 750,
+  CLOUD_ORIGIN: "https://goatsaver.onrender.com",
+  API_BASE: "https://goatsaver.onrender.com/api",
+  POLL_MS: 850,
   SETTINGS_KEY: "goatsaver_settings_v1",
   HISTORY_KEY: "goatsaver_history_v1",
   MAX_HISTORY: 100
@@ -772,4 +769,3 @@ document.addEventListener("DOMContentLoaded", () => {
 
   setTimeout(finishSplash, 800);
 });
-
