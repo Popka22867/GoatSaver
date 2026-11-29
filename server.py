@@ -22,7 +22,9 @@ CFG = {
     "YTDLP_BIN": "yt-dlp",
     "FILE_PREFIX": "GoatSaver_",
     "FILE_DIGITS": 8,
-    "JOB_TIMEOUT_SEC": 240,
+    "DEFAULT_QUALITY": "best",
+    "JOB_TIMEOUT_SEC": 300,
+    "YT_PLAYER_CLIENTS": "android,web,mweb",
 }
 
 os.makedirs(CFG["TEMP_DIR"], exist_ok=True)
@@ -75,15 +77,14 @@ def generate_goat_filename(ext: str) -> str:
 
 
 def cleanup_job_files(job_id: str):
-    for folder in (CFG["TEMP_DIR"],):
-        if not os.path.isdir(folder):
-            continue
-        for fname in os.listdir(folder):
-            if fname.startswith(f"{job_id}_"):
-                try:
-                    os.remove(os.path.join(folder, fname))
-                except OSError:
-                    pass
+    if not os.path.isdir(CFG["TEMP_DIR"]):
+        return
+    for fname in os.listdir(CFG["TEMP_DIR"]):
+        if fname.startswith(f"{job_id}_"):
+            try:
+                os.remove(os.path.join(CFG["TEMP_DIR"], fname))
+            except OSError:
+                pass
 
 
 def find_downloaded_file(job_id: str, reported_path: str, fmt: str):
@@ -109,20 +110,42 @@ def find_downloaded_file(job_id: str, reported_path: str, fmt: str):
     return matches[0] if matches else None
 
 
-def run_download_worker(job_id: str, url: str, fmt: str, format_id: str | None):
+def build_ytdlp_cmd(job_id: str, url: str, platform: str, fmt: str, format_id: str | None) -> list[str]:
     temp_tpl = os.path.join(CFG["TEMP_DIR"], f"{job_id}_%(id)s.%(ext)s")
-    cmd = [CFG["YTDLP_BIN"], "--no-playlist", "--newline", "-o", temp_tpl]
+    cmd = [
+        CFG["YTDLP_BIN"],
+        "--no-playlist",
+        "--no-warnings",
+        "--newline",
+        "-o",
+        temp_tpl,
+    ]
+
+    if platform == "youtube":
+        cmd += [
+            "--extractor-args",
+            f"youtube:player_client={CFG['YT_PLAYER_CLIENTS']}",
+        ]
+
+    quality = (format_id or CFG["DEFAULT_QUALITY"]).strip().lower()
+    if quality in ("", "max"):
+        quality = CFG["DEFAULT_QUALITY"]
 
     if fmt == "mp3":
         cmd += ["-x", "--audio-format", "mp3", "--audio-quality", "0"]
     else:
-        if format_id in ("1080", "720", "480"):
-            cmd += ["-f", f"bestvideo[height<={format_id}]+bestaudio/best[height<={format_id}]/best"]
+        if quality in ("1080", "720", "480"):
+            cmd += ["-f", f"bv*[height<={quality}]+ba/b[height<={quality}]/best"]
         else:
-            cmd += ["-f", "bestvideo+bestaudio/best"]
+            cmd += ["-f", "best/bv*+ba/b"]
         cmd += ["--merge-output-format", "mp4"]
 
     cmd += ["--print", "after_move:filepath", url]
+    return cmd
+
+
+def run_download_worker(job_id: str, url: str, platform: str, fmt: str, format_id: str | None):
+    cmd = build_ytdlp_cmd(job_id, url, platform, fmt, format_id)
 
     with JOBS_LOCK:
         JOBS[job_id]["statusText"] = "Загрузка..."
@@ -322,7 +345,7 @@ class GoatSaverHandler(BaseHTTPRequestHandler):
             if not platform:
                 return self._send_json(400, {"success": False, "error": "Только YouTube и TikTok"})
             fmt = "mp3" if pathname.endswith("/mp3") else "mp4"
-            fmt_id = data.get("formatId")
+            fmt_id = data.get("formatId") or CFG["DEFAULT_QUALITY"]
             job_id = f"job_{int(time.time())}_{uuid.uuid4().hex[:6]}"
             with JOBS_LOCK:
                 JOBS[job_id] = {
@@ -330,6 +353,7 @@ class GoatSaverHandler(BaseHTTPRequestHandler):
                     "url": url,
                     "platform": platform,
                     "format": fmt,
+                    "quality": fmt_id,
                     "status": "processing",
                     "progress": 5,
                     "statusText": "Загрузка...",
@@ -338,7 +362,11 @@ class GoatSaverHandler(BaseHTTPRequestHandler):
                     "title": None,
                     "error": None,
                 }
-            threading.Thread(target=run_download_worker, args=(job_id, url, fmt, fmt_id), daemon=True).start()
+            threading.Thread(
+                target=run_download_worker,
+                args=(job_id, url, platform, fmt, fmt_id),
+                daemon=True,
+            ).start()
             return self._send_json(200, {"success": True, "jobId": job_id})
 
         return self._send_json(404, {"success": False, "error": "Маршрут не найден"})
@@ -348,4 +376,3 @@ if __name__ == "__main__":
     srv = ThreadingHTTPServer((CFG["HOST"], CFG["PORT"]), GoatSaverHandler)
     print(f"GoatSaver cloud server listening on {CFG['HOST']}:{CFG['PORT']}")
     srv.serve_forever()
-
